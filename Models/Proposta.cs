@@ -84,7 +84,7 @@ public class ItemMO
     public string Obs { get; set; } = "";
     public string Horas { get; set; } = "8";
     public string CustoHora { get; set; } = "0";
-    public string QtdDiaria { get; set; } = "0";
+    public string QtdDiaria { get; set; } = "";
     /// <summary>Quando verdadeiro, o custo é multiplicado pela quantidade de técnicos.</summary>
     public bool PorTecnico { get; set; } = true;
     /// <summary>
@@ -99,7 +99,7 @@ public class ItemDespesa
 {
     public string Despesa { get; set; } = "";
     public string Obs { get; set; } = "";
-    public string Qtd { get; set; } = "0";
+    public string Qtd { get; set; } = "";
     public string CustoUnitario { get; set; } = "0";
     public bool PorTecnico { get; set; } = true;
 }

@@ -145,8 +145,9 @@ public abstract class PaginaProposta : ComponentBase, IDisposable
         var dias = R.ItensMO
             .Where(i => (i.Servico ?? "").TrimStart().ToUpperInvariant().StartsWith("DIARIAS"))
             .Sum(i => Data.Pricing.Num(i.QtdDiaria));
-        var texto = dias.ToString("0.##", inv);
-        var noites = Math.Max(dias - 1, 0).ToString("0.##", inv);
+        // zero fica em branco (evita "0" no campo virar "20" ao digitar)
+        var texto = dias > 0 ? dias.ToString("0.##", inv) : "";
+        var noites = dias > 1 ? (dias - 1).ToString("0.##", inv) : "";
         foreach (var d in R.ItensDespesa)
             if (Data.Pricing.EhDespesaDiaria(d.Despesa))
                 d.Qtd = (d.Despesa ?? "").ToUpperInvariant().Contains("HOSPEDAGEM") ? noites : texto;

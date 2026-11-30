@@ -88,12 +88,12 @@ public class Rascunho
         ItensMO = parametros.Where(p => p.Tipo == "MO").Select(p => new ItemMO
         {
             Servico = p.Descricao, Obs = p.Obs, Horas = p.Horas,
-            CustoHora = p.Valor, QtdDiaria = "0", PorTecnico = p.PorTecnico == "Sim",
+            CustoHora = p.Valor, QtdDiaria = "", PorTecnico = p.PorTecnico == "Sim",
             Mult = string.IsNullOrWhiteSpace(p.Mult) ? "0" : p.Mult,
         }).ToList();
         ItensDespesa = parametros.Where(p => p.Tipo == "DESPESA").Select(p => new ItemDespesa
         {
-            Despesa = p.Descricao, Obs = p.Obs, Qtd = "0",
+            Despesa = p.Descricao, Obs = p.Obs, Qtd = "",
             CustoUnitario = p.Valor, PorTecnico = p.PorTecnico == "Sim",
         }).ToList();
 
@@ -170,6 +170,10 @@ public class Rascunho
     /// </summary>
     private void MigrarMultiplicadores()
     {
+        // Quantidade zerada aparece em branco: um "0" no campo induz erro
+        // (digitar 2 na frente do zero vira 20).
+        foreach (var i in ItensMO) if (Pricing.Num(i.QtdDiaria) == 0) i.QtdDiaria = "";
+        foreach (var d in ItensDespesa) if (Pricing.Num(d.Qtd) == 0) d.Qtd = "";
         foreach (var i in ItensMO)
         {
             if (Pricing.Num(i.Mult) > 0) continue;
