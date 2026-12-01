@@ -13,13 +13,13 @@
 <div class="page-head">
     <div>
         <h1>Proposta</h1>
-        <p class="subtitle">
-            Preencha direto no documento: empresa, contato e as quantidades (campos amarelos).
-            Os valores saem calculados na hora. Margem, comissões e custos finos ficam em
-            <a href="/servicos/proposta">Pricing e Custos</a> — tudo sincronizado.
-        </p>
+        <p class="subtitle">Preencha os campos amarelos · margem e custos em <a href="/servicos/proposta">Pricing e Custos</a></p>
     </div>
     <div class="page-actions">
+<select class="cell" style="width:auto" @bind="P.ModeloProposta" title="Padrão do documento gerado pelos botões PDF e Word">
+            <option value="Simples">Proposta simples</option>
+            <option value="Completa">Proposta completa (modelo Word)</option>
+        </select>
         <select class="cell" style="width:auto" @bind="P.ModoApresentacao" title="Como o documento sai para o cliente">
             <option value="ComDespesas">Mostrar despesas (custo + taxa adm.)</option>
             <option value="SemDespesas">Sem despesas (embutidas nas diárias)</option>
@@ -100,7 +100,7 @@
                 <table class="doc-bluebox" style="width:100%; border-collapse:collapse">
                     <tr><td colspan="2" style="font-weight:bold">
                         Proposta <input class="de" style="width:170px" placeholder="número (gera sozinho)" @bind="P.Numero" />
-                        · Rev. <input class="de" style="width:34px" @bind="P.Revisao" />
+                        · Rev. <input class="de" style="width:34px" @bind="P.Revisao" @bind:after="RevisaoMudou" />
                     </td></tr>
                     <tr>
                         <td style="font-weight:bold">DATA</td>
@@ -146,6 +146,7 @@
     </div>
     <div style="margin-top:8px">
         Prazo de entrega: <input class="de" style="width:110px" placeholder="digite" @bind="P.PrazoEntregaDias" /> ·
+        Data prevista p/ o serviço: <input class="de" style="width:120px" placeholder="favor informar" @bind="P.DataPrevistaServico" /> ·
         Qtd. de técnicos: <input class="de qtd" @bind="R.Params.QtdTecnicos" /> ·
         BU: <select class="de" value="@P.Bu" @onchange="MudarBu">
             @foreach (var o in Servicos.Bus) { <option value="@o">@o</option> }
@@ -371,12 +372,48 @@
         </table>
     }
 
-    @* ---------- escopo detalhado (texto livre; em branco não sai na proposta) ---------- *@
+    @* ---------- condição de pagamento (escolha ou digite; em branco não sai na proposta) ---------- *@
+    <h2 style="margin-top:18px">@(P.Idioma switch { "English" => "PAYMENT TERMS", "Español" => "CONDICIONES DE PAGO", _ => "CONDIÇÕES DE PAGAMENTO" })</h2>
+    <input class="de" style="width:100%; font-size:12.5px" list="pagamentos"
+           placeholder="— condição de pagamento (escolha ou digite; em branco não sai na proposta) —"
+           value="@Servicos.PagamentoNoIdioma(P.CondicaoPagamento, P.Idioma)"
+           @onchange="e => P.CondicaoPagamento = e.Value?.ToString() ?? string.Empty" />
+    <datalist id="pagamentos">
+        @foreach (var o in Servicos.OpcoesPagamento(P.Idioma)) { <option value="@o"></option> }
+    </datalist>
+
+    @* ---------- atividades de assessoria (tic; o que for adicionado vira padrão) ---------- *@
+    <h2 style="margin-top:18px">DESCRIÇÃO DAS ATIVIDADES DE ASSESSORIA</h2>
+    <p class="no-print doc-muted" style="margin:0 0 6px; font-size:12px">Com tic ✓ sai na proposta. Atividade adicionada aqui fica salva no padrão para todos.</p>
+    <TopicosComTic Chave="@Topicos.ChaveAtividades" @bind-Selecao="P.AtividadesMarcadas" />
+
+    @* ---------- escopo: padrões com tic + texto livre (em branco não sai) ---------- *@
     <h2 style="margin-top:18px">ESCOPO DO SERVIÇO</h2>
-    <textarea class="de" rows="5"
-              style="width:100%; resize:vertical; font-family:inherit; font-size:12.5px"
-              placeholder="— digite o escopo detalhado (opcional: em branco, esta seção não sai na proposta) —"
+    <p class="no-print doc-muted" style="margin:0 0 6px; font-size:12px">Tique o padrão inteiro ou item a item. Item ou padrão novo fica salvo para todos.</p>
+    <TopicosComTic Chave="@Topicos.ChaveEscopo" @bind-Selecao="P.EscopoMarcado" PermiteNovoPadrao="true" />
+    <textarea class="de" rows="3"
+              style="width:100%; resize:vertical; font-family:inherit; font-size:12.5px; margin-top:8px"
+              placeholder="— outras informações do escopo (texto livre, opcional) —"
               @bind="P.EscopoDetalhado"></textarea>
+    <p class="no-print doc-muted" style="margin:4px 0 0; font-size:12px">
+        Na proposta completa, os <strong>Entregáveis</strong> e os <strong>Recursos fornecidos pela Howden</strong> saem sempre, logo depois do escopo.
+    </p>
+
+    @* ---------- infraestrutura e equipe de apoio: só da proposta completa (não saem na impressão desta) ---------- *@
+    <div class="no-print">
+    <h2 style="margin-top:18px">INFRAESTRUTURA E RECURSOS – RESPONSABILIDADE CONTRATANTE</h2>
+    <p class="no-print doc-muted" style="margin:0 0 6px; font-size:12px">Sai na proposta completa o que estiver com tic. Desmarque o título para não sair nada.</p>
+    <TopicosComTic Chave="@Topicos.ChaveInfraestrutura" @bind-Selecao="P.InfraestruturaMarcada" />
+
+    @* ---------- equipe de apoio do cliente (opcional) ---------- *@
+    <h2 style="margin-top:18px">EQUIPE DE APOIO – RESPONSABILIDADE CONTRATANTE</h2>
+    <EquipeDeApoio P="P" />
+
+    @* ---------- horário de trabalho (o parágrafo das notas) ---------- *@
+    <h2 style="margin-top:18px">HORÁRIO DE TRABALHO</h2>
+    <p class="no-print doc-muted" style="margin:0 0 6px; font-size:12px">Escolha um padrão ou edite o texto (vale só para esta proposta). “Salvar como novo padrão” deixa o texto para todos.</p>
+    <JornadaDeTrabalho P="P" Mudou="() => { }" />
+    </div>
 
     @* ---------- notas (incluso / excluso / gerais) — tic escolhe o que sai ---------- *@
     @{
@@ -472,6 +509,10 @@
     {
         <div class="side-ok">@_msg</div>
     }
+    @if (MsgRevisao is not null)
+    {
+        <div class="side-ok">@MsgRevisao</div>
+    }
     <div class="panel ferramentas">
         <div class="ferr-bloco">
             <h3 class="dash-title">Margem (GM)</h3>
@@ -542,7 +583,7 @@
 
 </div> @* /no-print *@
 
-<div class="proposal-doc">@((MarkupString)Servicos.DocBody(P, DocA, _logo, Fat, RepInfo(), Servicos.NotasHtml(P, R.ItensMO, R.ItensDespesa, R.Params, DocA)))</div>
+<div class="proposal-doc">@((MarkupString)Servicos.DocBody(P, DocA, _logo, Fat, RepInfo(), Servicos.NotasHtml(P, R.ItensMO, R.ItensDespesa, R.Params, DocA), Bancario()))</div>
 
 @code {
     [SupplyParameterFromQuery(Name = "id")] public string? PropostaId { get; set; }
@@ -685,11 +726,22 @@
             : $"Proposta {P.Numero} cadastrada.";
     }
 
-    private async Task Imprimir() => await JS.InvokeVoidAsync("appPrint");
+    private async Task Imprimir()
+    {
+        if (!Completa) { await JS.InvokeVoidAsync("appPrint"); return; }
+        _msg = null;
+        _erro = await BaixarPropostaCompleta(true, DocA, Fat, _reps);
+    }
 
     private async Task GerarWord()
     {
-        var html = Servicos.DocHtml(P, DocA, _logo, Fat, RepInfo(), Servicos.NotasHtml(P, R.ItensMO, R.ItensDespesa, R.Params, DocA));
+        if (Completa)
+        {
+            _msg = null;
+            _erro = await BaixarPropostaCompleta(false, DocA, Fat, _reps);
+            return;
+        }
+        var html = Servicos.DocHtml(P, DocA, _logo, Fat, RepInfo(), Servicos.NotasHtml(P, R.ItensMO, R.ItensDespesa, R.Params, DocA), Bancario());
         var b64 = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(html));
         var prefixo = P.Idioma switch { "English" => "Quote", "Español" => "Propuesta", _ => "Proposta" };
         var nome = $"{prefixo}-{(string.IsNullOrWhiteSpace(P.Numero) ? "rascunho" : P.Numero)}.doc";

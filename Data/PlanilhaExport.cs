@@ -171,6 +171,30 @@ public static class PlanilhaExport
                 Txt(ws, "P6", string.IsNullOrWhiteSpace(p.Representante2) ? "-" : p.Representante2);
                 Num(ws, "P26", Pricing.Pct(par.MargemAlvoPct));
 
+                // ---- Protected Margin e Risco/Contingência (pricing de 13/11/26) ----
+                // Como o pricing do AFM: F14:F33 = Protected Margin de cada linha
+                // de custo, e D37 = Risco/Contingência fixo (sobre G34).
+                Txt(ws, "F12", "Protected Margin");
+                for (var r = 14; r <= 33; r++) Num(ws, $"F{r}", Pricing.Pct(par.ProtectedMarginPct));
+                Txt(ws, "B37", "Risco/Contingencia");
+                Num(ws, "D37", Pricing.Pct(par.RiscoPct));
+
+                // ---- portal (P4 / D50) ----
+                var portal = Pricing.PortalEscolhido(par);
+                if (portal == Pricing.PortalAntigo) Txt(ws, "P4", "Sim");
+                else if (portal == "não") Txt(ws, "P4", "Não");
+                else
+                {
+                    // a lista do AFM: % sobre a venda líquida ou teto (D50 em referência circular, como lá)
+                    Txt(ws, "P4", portal);
+                    var teto = Pricing.TetoPortal(par);
+                    if (teto > 0)
+                        Formula(ws, "D50", $"{teto.ToString("0.##", Inv)}/({teto.ToString("0.##", Inv)}+SUM(E44:E49))");
+                    else
+                        Num(ws, "D50", Pricing.Pct(par.PortalPct));
+                    Formula(ws, "E50", "D50*Venda_Liquida_1");
+                }
+
                 // ---- conversão de moeda da planilha (bloco G36:J50) ----
                 // A planilha converte com Q14 = venda ÷ PROCV(BD_pricing!A1;
                 // A2:C5;3), onde A1 escolhe a moeda (1 = USD ou PEN conforme a
@@ -357,5 +381,29 @@ public static class PlanilhaExport
         }
         calc.SetAttributeValue("fullCalcOnLoad", "1");
         Gravar(zip, "xl/workbook.xml", wb);
+        TirarCadeiaDeCalculo(zip);
+    }
+
+    /// <summary>
+    /// Tira a cadeia de cálculo (calcChain.xml): ela lista as células com
+    /// fórmula, e célula que deixou de ser fórmula aqui (ex.: D50) faria o
+    /// Excel pedir reparo ao abrir. Sem ela, o Excel refaz a cadeia sozinho.
+    /// </summary>
+    private static void TirarCadeiaDeCalculo(ZipArchive zip)
+    {
+        zip.GetEntry("xl/calcChain.xml")?.Delete();
+        XNamespace ct = "http://schemas.openxmlformats.org/package/2006/content-types";
+        if (zip.GetEntry("[Content_Types].xml") is not null)
+        {
+            var tipos = Ler(zip, "[Content_Types].xml");
+            var antigos = tipos.Root!.Elements(ct + "Override")
+                .Where(o => (string?)o.Attribute("PartName") == "/xl/calcChain.xml").ToList();
+            if (antigos.Count > 0) { antigos.ForEach(o => o.Remove()); Gravar(zip, "[Content_Types].xml", tipos); }
+        }
+        XNamespace pr = "http://schemas.openxmlformats.org/package/2006/relationships";
+        var rels = Ler(zip, "xl/_rels/workbook.xml.rels");
+        var cadeia = rels.Root!.Elements(pr + "Relationship")
+            .Where(r => ((string?)r.Attribute("Target") ?? "").EndsWith("calcChain.xml")).ToList();
+        if (cadeia.Count > 0) { cadeia.ForEach(r => r.Remove()); Gravar(zip, "xl/_rels/workbook.xml.rels", rels); }
     }
 }

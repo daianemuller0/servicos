@@ -14,11 +14,7 @@
 <div class="page-head">
     <div>
         <h1>Pricing e Custos</h1>
-        <p class="subtitle">
-            A cozinha da proposta: margem, comissões, riscos, impostos e custos em detalhe.
-            O preenchimento do dia a dia é na aba <a href="/servicos/documento">Proposta</a> —
-            as duas telas trabalham na mesma proposta, sempre sincronizadas.
-        </p>
+        <p class="subtitle">Margem, comissões, riscos e custos · o documento fica em <a href="/servicos/documento">Proposta</a></p>
     </div>
     <div class="page-actions">
         <button class="btn-ghost" @onclick="Zerar">Nova proposta</button>
@@ -68,7 +64,35 @@
                         @foreach (var o in Servicos.EscoposServico) { <option value="@o"></option> }
                     </datalist>
                 </label>
-                <label style="grid-column:1 / -1">Escopo detalhado (opcional — em branco não sai na proposta)
+                <label style="grid-column:1 / -1">Condição de pagamento (escolha ou digite — em branco não sai na proposta)
+                    <input class="cell" list="pagamentos-gp" placeholder="acompanha o idioma da proposta"
+                           value="@Servicos.PagamentoNoIdioma(P.CondicaoPagamento, P.Idioma)"
+                           @onchange="e => P.CondicaoPagamento = e.Value?.ToString() ?? string.Empty" />
+                    <datalist id="pagamentos-gp">
+                        @foreach (var o in Servicos.OpcoesPagamento(P.Idioma)) { <option value="@o"></option> }
+                    </datalist>
+                </label>
+                <div style="grid-column:1 / -1">
+                    <div class="side-caption" style="font-weight:600">Descrição das atividades de assessoria (tic = sai na proposta)</div>
+                    <TopicosComTic Chave="@Topicos.ChaveAtividades" @bind-Selecao="P.AtividadesMarcadas" />
+                </div>
+                <div style="grid-column:1 / -1">
+                    <div class="side-caption" style="font-weight:600">Escopo do serviço — padrões (tic = sai na proposta)</div>
+                    <TopicosComTic Chave="@Topicos.ChaveEscopo" @bind-Selecao="P.EscopoMarcado" PermiteNovoPadrao="true" />
+                </div>
+                <div style="grid-column:1 / -1">
+                    <div class="side-caption" style="font-weight:600">Infraestrutura e recursos – responsabilidade contratante (tic = sai na proposta completa)</div>
+                    <TopicosComTic Chave="@Topicos.ChaveInfraestrutura" @bind-Selecao="P.InfraestruturaMarcada" />
+                </div>
+                <div style="grid-column:1 / -1">
+                    <div class="side-caption" style="font-weight:600">Equipe de apoio – responsabilidade contratante</div>
+                    <EquipeDeApoio P="P" />
+                </div>
+                <div style="grid-column:1 / -1">
+                    <div class="side-caption" style="font-weight:600">Horário de trabalho — escolha um padrão ou edite (salve como novo padrão para todos)</div>
+                    <JornadaDeTrabalho P="P" Mudou="() => { }" />
+                </div>
+                <label style="grid-column:1 / -1">Escopo — outras informações (texto livre, opcional)
                     <textarea class="cell" rows="4" style="font-family:inherit; resize:vertical"
                               placeholder="texto livre, impresso antes das notas da proposta"
                               @bind="P.EscopoDetalhado"></textarea>
@@ -89,7 +113,7 @@
                     <input class="cell" placeholder="Gera sozinho se ficar vazio" @bind="P.Numero" />
                 </label>
                 <label>Revisão
-                    <input class="cell" @bind="P.Revisao" />
+                    <input class="cell" @bind="P.Revisao" @bind:after="RevisaoMudou" />
                 </label>
                 <label>Data
                     <input class="cell" type="date" @bind="DataProposta" />
@@ -134,6 +158,9 @@
                 </label>
                 <label>Prazo de entrega
                     <input class="cell" placeholder="digite (ex.: 30 ou A combinar)" @bind="P.PrazoEntregaDias" />
+                </label>
+                <label>Data prevista para o serviço
+                    <input class="cell" placeholder="em branco = FAVOR INFORMAR" @bind="P.DataPrevistaServico" />
                 </label>
                 <label>Segmento (margem)
                     <select class="cell" value="@P.Segmento" @onchange="MudarSegmento">
@@ -197,14 +224,19 @@
                 <label>Margem alvo — Project Margin (%)
                     <input class="cell num" @bind="R.Params.MargemAlvoPct" @bind:after="MargemEditada" />
                 </label>
-                <label>Risco de variação (%)
+                <label>Risco/Contingência (%)
                     <input class="cell num" @bind="R.Params.RiscoPct" />
+                </label>
+                <label>Protected Margin (%)
+                    <input class="cell num" @bind="R.Params.ProtectedMarginPct" />
                 </label>
                 <label>Qtd. de técnicos
                     <input class="cell num" @bind="R.Params.QtdTecnicos" />
                 </label>
             </div>
             <div class="side-note" style="margin:10px 0 14px">
+                Padrão: Risco/Contingência de 3,70% + 2% de Protected Margin. A Protected Margin entra
+                em cada custo e o risco incide sobre o custo já com ela (como no pricing do AFM).
                 A margem padrão vem do segmento (Service 50% · NB 32% · AFM 52% · Intercompany 28%)
                 e pode ser alterada aqui, só para esta proposta.
             </div>
@@ -246,10 +278,16 @@
                 <label>Garantia do projeto (%)
                     <input class="cell num" @bind="R.Params.GarantiaProjetoPct" />
                 </label>
-                <label>Portal (como na planilha)
-                    <select class="cell" value="@(Pricing.Num(R.Params.PortalPct) > 0 ? "Sim" : "Não")" @onchange="MudarPortal">
-                        <option value="Não">Não</option>
-                        <option value="Sim">Sim (0,7%)</option>
+                <label>Portal
+                    <select class="cell" value="@Pricing.PortalEscolhido(R.Params)" @onchange="MudarPortal">
+                        @foreach (var o in Pricing.Portais)
+                        {
+                            <option value="@o.Nome">@o.Nome@(o.Teto > 0 ? $" (teto {Pricing.Moeda0(o.Teto)})" : o.Pct > 0 ? $" ({o.Pct.ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))}%)" : "")</option>
+                        }
+                        @if (Pricing.PortalEscolhido(R.Params) == Pricing.PortalAntigo)
+                        {
+                            <option value="@Pricing.PortalAntigo">@Pricing.PortalAntigo</option>
+                        }
                     </select>
                 </label>
                 <label>Taxa adm. mostrada sobre despesas (%)
@@ -454,16 +492,36 @@
                     <tr><th>Etapa</th><th class="right">%</th><th class="right">Valor (R$)</th></tr>
                 </thead>
                 <tbody>
-                    <tr><td>Custo total (MO + despesas)</td><td class="right">—</td><td class="right nowrap">@Pricing.Moeda(Calc.CustoTotal)</td></tr>
-                    <tr><td>Risco de variação</td><td class="right">@R.Params.RiscoPct%</td><td class="right nowrap">@Pricing.Moeda(Calc.Risco)</td></tr>
-                    <tr><td>Seguro garantia / fiança (@R.Params.FiancaTipo)</td><td class="right">—</td><td class="right nowrap">@Pricing.Moeda(Calc.Fianca)</td></tr>
-                    <tr><td>Comissões (PPR @R.Params.PprPct% · Sales @R.Params.SalesDirPct% · DSR · Rep @R.Params.Rep1Pct%@(Pricing.Num(R.Params.Rep2Pct) > 0 ? $" + {R.Params.Rep2Pct}%" : ""))</td><td class="right">@Pricing.Porcento(Calc.ComissoesFracTotal)</td><td class="right nowrap">@Pricing.Moeda(Calc.Comissoes)</td></tr>
-                    <tr><td>Provisões (negociação + PM/SACH + garantia + portal)</td><td class="right">—</td><td class="right nowrap">@Pricing.Moeda(Calc.MargemNegociacao + Calc.PmSach + Calc.GarantiaProjeto + Calc.Portal)</td></tr>
-                    <tr><td><strong>VENDA LÍQUIDA (sem impostos)</strong></td><td class="right">margem @Pricing.Porcento(Calc.ProjectMargin)</td><td class="right nowrap"><strong>@Pricing.Moeda(Calc.VendaLiquida)</strong></td></tr>
-                    <tr><td>PIS + COFINS + ISS</td><td class="right">—</td><td class="right nowrap">@Pricing.Moeda(Calc.Pis + Calc.Cofins + Calc.Iss)</td></tr>
-                    <tr><td><strong>PREÇO DE VENDA (com impostos)</strong></td><td class="right">fator @Calc.FatorComImpostos.ToString("0.0000")</td><td class="right nowrap"><strong>@Pricing.Moeda(Calc.ComImpostos)</strong></td></tr>
+                    <tr><td>Custo total (MO + despesas) <span class="muted">E34</span></td><td class="right">—</td><td class="right nowrap">@Pricing.Moeda(Calc.CustoTotal)</td></tr>
+                    <tr><td>+ Protected Margin em cada custo <span class="muted">F14:F33 → E36</span></td><td class="right">@R.Params.ProtectedMarginPct%</td><td class="right nowrap">@Pricing.Moeda(Calc.ProtectedMargin)</td></tr>
+                    <tr><td>= Custo com Protected Margin <span class="muted">G34</span></td><td class="right">—</td><td class="right nowrap">@Pricing.Moeda(Calc.CustoComProtected)</td></tr>
+                    <tr><td>+ Risco/Contingência sobre o custo com Protected Margin <span class="muted">D37 × G34</span></td><td class="right">@R.Params.RiscoPct%</td><td class="right nowrap">@Pricing.Moeda(Calc.Contingencia)</td></tr>
+                    <tr><td><strong>= Custo total com riscos</strong> <span class="muted">E39</span></td><td class="right">—</td><td class="right nowrap"><strong>@Pricing.Moeda(Calc.CustoComRisco)</strong></td></tr>
+                    <tr><td>× Markup = venda pura <span class="muted">E41 × E39</span></td><td class="right">× @Calc.Markup.ToString("0.0000")</td><td class="right nowrap">@Pricing.Moeda(Calc.VendaPura)</td></tr>
+                    <tr><td>+ Seguro garantia / fiança (@R.Params.FiancaTipo) <span class="muted">E43</span></td><td class="right">—</td><td class="right nowrap">@Pricing.Moeda(Calc.Fianca)</td></tr>
+                    <tr><td>+ Comissões (PPR @R.Params.PprPct% · Sales @R.Params.SalesDirPct% · DSR · Rep @R.Params.Rep1Pct%@(Pricing.Num(R.Params.Rep2Pct) > 0 ? $" + {R.Params.Rep2Pct}%" : "")) <span class="muted">D46</span></td><td class="right">@Pricing.Porcento(Calc.ComissoesFracTotal)</td><td class="right nowrap">@Pricing.Moeda(Calc.Comissoes)</td></tr>
+                    <tr><td>+ Provisões (negociação + PM/SACH + garantia + portal) <span class="muted">D47:D50</span></td><td class="right">—</td><td class="right nowrap">@Pricing.Moeda(Calc.MargemNegociacao + Calc.PmSach + Calc.GarantiaProjeto + Calc.Portal)</td></tr>
+                    <tr><td><strong>= VENDA LÍQUIDA (sem impostos)</strong> <span class="muted">E52</span></td><td class="right">—</td><td class="right nowrap"><strong>@Pricing.Moeda(Calc.VendaLiquida)</strong></td></tr>
+                    <tr><td>+ PIS + COFINS + ISS</td><td class="right">—</td><td class="right nowrap">@Pricing.Moeda(Calc.Pis + Calc.Cofins + Calc.Iss)</td></tr>
+                    <tr><td><strong>= PREÇO DE VENDA (com impostos)</strong></td><td class="right">fator @Calc.FatorComImpostos.ToString("0.0000")</td><td class="right nowrap"><strong>@Pricing.Moeda(Calc.ComImpostos)</strong></td></tr>
                 </tbody>
             </table>
+
+            <h4 style="margin:14px 0 8px; font-size:13px; color:var(--muted)">Margens (sobre a venda líquida)</h4>
+            <table class="grid">
+                <tbody>
+                    <tr><td>Project Margin — a margem pedida <span class="muted">D55</span></td><td class="right nowrap"><strong>@Pricing.Porcento(Calc.ProjectMargin)</strong></td></tr>
+                    <tr><td>Protected PM — a Protected Margin guardada no custo <span class="muted">D56</span></td><td class="right nowrap">@Pricing.Porcento(Calc.ProtectedSobreVenda)</td></tr>
+                    <tr><td><strong>Total Project Margin</strong> <span class="muted">D57 = D55 + D56</span></td><td class="right nowrap"><strong>@Pricing.Porcento(Calc.MargemComProtected)</strong></td></tr>
+                    <tr><td>Contribution Margin <span class="muted">D58</span></td><td class="right nowrap">@Pricing.Porcento(Calc.ContributionMargin)</td></tr>
+                </tbody>
+            </table>
+            <div class="side-note" style="margin-top:10px">
+                O preço sai como na planilha: a Protected Margin e o Risco/Contingência entram no
+                custo com riscos (E39), e o markup sobe até a Project Margin (D55) chegar na margem
+                pedida. A Protected Margin não entra na Project Margin: ela volta como Protected PM
+                e soma no Total Project Margin (e na Contribution Margin), como na planilha.
+            </div>
         </div>
 
         @* ================== 6. A PROPOSTA (itens precificados) ================== *@
@@ -582,7 +640,17 @@
         {
             <div class="side-ok">@_msg</div>
         }
+        @if (MsgRevisao is not null)
+        {
+            <div class="side-ok">@MsgRevisao</div>
+        }
 
+        <label class="side-caption" style="display:block; margin-bottom:8px">Modelo do documento
+            <select class="cell" @bind="P.ModeloProposta">
+                <option value="Simples">Proposta simples</option>
+                <option value="Completa">Proposta completa (modelo Word da equipe)</option>
+            </select>
+        </label>
         <button class="btn-accent btn-block" @onclick="Cadastrar">🗄 Cadastrar no banco de dados</button>
         <div class="side-caption">Salva em Banco de Dados › Propostas Enviadas</div>
         <button class="btn-primary btn-block" @onclick="Imprimir">🖨 Gerar proposta (PDF)</button>
@@ -611,7 +679,7 @@
 
 </div>
 
-<div class="proposal-doc">@((MarkupString)Servicos.DocBody(P, DocA, _logo, Faturamento(), RepInfo(), Servicos.NotasHtml(P, R.ItensMO, R.ItensDespesa, R.Params, DocA)))</div>
+<div class="proposal-doc">@((MarkupString)Servicos.DocBody(P, DocA, _logo, Faturamento(), RepInfo(), Servicos.NotasHtml(P, R.ItensMO, R.ItensDespesa, R.Params, DocA), Bancario()))</div>
 
 @code {
     [SupplyParameterFromQuery(Name = "id")] public string? PropostaId { get; set; }
@@ -677,7 +745,7 @@
 
     // Portal como na planilha (P4): Sim = 0,7% sobre a venda, Não = 0.
     private void MudarPortal(ChangeEventArgs e) =>
-        R.Params.PortalPct = e.Value?.ToString() == "Sim" ? "0.7" : "0";
+        Pricing.EscolherPortal(R.Params, e.Value?.ToString() ?? "não");
 
     private void MudarSegmento(ChangeEventArgs e)
     {
@@ -735,11 +803,22 @@
             : $"Proposta {P.Numero} cadastrada no banco de dados.";
     }
 
-    private async Task Imprimir() => await JS.InvokeVoidAsync("appPrint");
+    private async Task Imprimir()
+    {
+        if (!Completa) { await JS.InvokeVoidAsync("appPrint"); return; }
+        _msg = null;
+        _erro = await BaixarPropostaCompleta(true, DocA, Faturamento(), _reps);
+    }
 
     private async Task GerarWord()
     {
-        var html = Servicos.DocHtml(P, DocA, _logo, Faturamento(), RepInfo(), Servicos.NotasHtml(P, R.ItensMO, R.ItensDespesa, R.Params, DocA));
+        if (Completa)
+        {
+            _msg = null;
+            _erro = await BaixarPropostaCompleta(false, DocA, Faturamento(), _reps);
+            return;
+        }
+        var html = Servicos.DocHtml(P, DocA, _logo, Faturamento(), RepInfo(), Servicos.NotasHtml(P, R.ItensMO, R.ItensDespesa, R.Params, DocA), Bancario());
         var b64 = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(html));
         var prefixo = P.Idioma switch { "English" => "Quote", "Español" => "Propuesta", _ => "Proposta" };
         var nome = $"{prefixo}-{(string.IsNullOrWhiteSpace(P.Numero) ? "rascunho" : P.Numero)}.doc";

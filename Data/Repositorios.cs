@@ -34,12 +34,25 @@ public class PropostaRepository
             EscopoServico = extras >= 1 ? S(r, 38) : "",
             EscopoDetalhado = extras >= 2 ? S(r, 39) : "",
             NotasDesmarcadas = extras >= 3 ? S(r, 40) : "",
+            CondicaoPagamento = extras >= 4 ? S(r, 41) : "",
+            ModeloProposta = extras >= 5 && S(r, 42) != "" ? S(r, 42) : "Simples",
+            DataPrevistaServico = extras >= 6 ? S(r, 43) : "",
+            AtividadesMarcadas = extras >= 7 ? S(r, 44) : "",
+            EscopoMarcado = extras >= 8 ? S(r, 45) : "",
+            InfraestruturaMarcada = extras >= 9 ? S(r, 46) : "",
+            EquipeApoio = extras >= 10 ? S(r, 47) : "",
+            EquipeMecanicos = extras >= 11 ? S(r, 48) : "",
+            EquipeAjudantes = extras >= 12 ? S(r, 49) : "",
+            EquipeEletricistas = extras >= 13 ? S(r, 50) : "",
+            EquipeTecSeguranca = extras >= 14 ? S(r, 51) : "",
+            Jornada = extras >= 15 ? S(r, 52) : "",
         };
 
         // Bancos antigos não têm as colunas mais novas — tenta com todas e vai
         // tirando da direita até a leitura passar; a primeira gravação nova
         // cria as que faltarem (union_by_name).
-        var novas = new[] { "escopoServico", "escopoDetalhado", "notasDesmarcadas" };
+        var novas = new[] { "escopoServico", "escopoDetalhado", "notasDesmarcadas", "condicaoPagamento", "modeloProposta", "dataPrevistaServico", "atividadesMarcadas", "escopoMarcado",
+            "infraestruturaMarcada", "equipeApoio", "equipeMecanicos", "equipeAjudantes", "equipeEletricistas", "equipeTecSeguranca", "jornada" };
         for (var n = novas.Length; ; n--)
         {
             var extras = string.Concat(novas.Take(n).Select(c => ", " + c));
@@ -71,7 +84,13 @@ public class PropostaRepository
         new("custoTotal", p.CustoTotal), new("total", p.Total), new("criadaEm", p.CriadaEm),
         new("status", p.Status), new("modoApresentacao", p.ModoApresentacao),
         new("escopoServico", p.EscopoServico), new("escopoDetalhado", p.EscopoDetalhado),
-        new("notasDesmarcadas", p.NotasDesmarcadas),
+        new("notasDesmarcadas", p.NotasDesmarcadas), new("condicaoPagamento", p.CondicaoPagamento),
+        new("modeloProposta", p.ModeloProposta), new("dataPrevistaServico", p.DataPrevistaServico),
+        new("atividadesMarcadas", p.AtividadesMarcadas), new("escopoMarcado", p.EscopoMarcado),
+        new("infraestruturaMarcada", p.InfraestruturaMarcada), new("equipeApoio", p.EquipeApoio),
+        new("equipeMecanicos", p.EquipeMecanicos), new("equipeAjudantes", p.EquipeAjudantes),
+        new("equipeEletricistas", p.EquipeEletricistas), new("equipeTecSeguranca", p.EquipeTecSeguranca),
+        new("jornada", p.Jornada),
     });
 
     public void Delete(string id) => _store.WriteRow(Entidade,

@@ -276,8 +276,11 @@ public static class ExcelExport
             r++;
         }
         Etapa("Custo total (MO + despesas)", "—", c.CustoTotal);
-        Etapa("Risco de variação", $"{par.RiscoPct}%", c.Risco);
-        Etapa("Custo total com riscos", "—", c.CustoComRisco);
+        Etapa("Protected Margin (em cada custo — F14:F33)", $"{par.ProtectedMarginPct}%", c.ProtectedMargin);
+        Etapa("Custo com Protected Margin (G34)", "—", c.CustoComProtected);
+        Etapa("Risco/Contingência (D37 × G34)", $"{par.RiscoPct}%", c.Contingencia);
+        Etapa("Custo total com riscos (E39)", "—", c.CustoComRisco);
+        Etapa("Venda pura (markup × custo com riscos)", $"markup {c.Markup:0.0000}", c.VendaPura);
         Etapa($"Seguro garantia / fiança ({par.FiancaTipo})",
             par.FiancaTipo == "Não" ? "—"
                 : $"{par.FiancaPctVenda}% × {(string.IsNullOrWhiteSpace(par.FiancaDias) ? p.PrazoEntregaDias + "d (prazo)" : par.FiancaDias + "d")}", c.Fianca);
@@ -286,7 +289,7 @@ public static class ExcelExport
         Etapa("Margem de negociação", $"{par.MargemNegociacaoPct}%", c.MargemNegociacao);
         Etapa("PM + SACH", $"{par.PmSachPct}%", c.PmSach);
         Etapa("Garantia do projeto", $"{par.GarantiaProjetoPct}%", c.GarantiaProjeto);
-        Etapa("Portal", $"{par.PortalPct}%", c.Portal);
+        Etapa($"Portal ({Pricing.PortalEscolhido(par)})", Pricing.TetoPortal(par) > 0 ? "teto" : $"{par.PortalPct}%", c.Portal);
         Etapa("VENDA LÍQUIDA (sem impostos)", $"margem {Pricing.Porcento(c.ProjectMargin)}", c.VendaLiquida);
         LinhaTotal(ws, r - 1, 1, 3);
         Etapa("PIS", $"{par.PisPct}%", c.Pis);
@@ -298,6 +301,8 @@ public static class ExcelExport
 
         Titulo(ws, r++, "MARGENS");
         Rotulo(ws, r++, "Project Margin:", Pricing.Porcento(c.ProjectMargin));
+        Rotulo(ws, r++, "Protected PM (D56):", Pricing.Porcento(c.ProtectedSobreVenda));
+        Rotulo(ws, r++, "Total Project Margin (D57):", Pricing.Porcento(c.MargemComProtected));
         Rotulo(ws, r++, "Contribution Margin:", Pricing.Porcento(c.ContributionMargin));
         Rotulo(ws, r++, "Markup:", c.Markup, "0.0000");
         r++;

@@ -25,6 +25,50 @@ public static class Servicos
         "Supervisão técnica de especialista Howden",
         "Levantamento dos pontos operacionais do equipamento",
     };
+    /// <summary>
+    /// Condições de pagamento sugeridas, nos três idiomas (o campo também
+    /// aceita digitação livre). A lista da tela e o documento acompanham o
+    /// idioma da proposta.
+    /// </summary>
+    private static readonly (string Pt, string Es, string En)[] CondicoesPagamento =
+    {
+        ("100% com o pedido de compra.",
+         "100% con la orden de compra.",
+         "100% upon purchase order."),
+        ("60% com o pedido de compra e 40% com o material pronto para embarque.",
+         "60% con la orden de compra y 40% con el material listo para embarque.",
+         "60% upon purchase order and 40% upon material ready for shipment."),
+        ("100% a 30 dias após o aviso do material pronto para embarque com o envio formal de notificação.",
+         "100% a 30 días después del aviso de material listo para embarque, con el envío formal de la notificación.",
+         "100% within 30 days after notice of material ready for shipment, upon formal notification."),
+        ("100% a 30DDL.",
+         "100% a 30 días.",
+         "100% net 30 days."),
+        ("• 30% com a ordem de compra • 10% com o envio dos desenhos para aprovação • 10% com a compra de matéria-prima • 20% com o aviso do material pronto para embarque • 30% na entrega do material",
+         "• 30% con la orden de compra • 10% con el envío de los planos para aprobación • 10% con la compra de materia prima • 20% con el aviso de material listo para embarque • 30% con la entrega del material",
+         "• 30% upon purchase order • 10% upon submission of drawings for approval • 10% upon purchase of raw material • 20% upon notice of material ready for shipment • 30% upon delivery of material"),
+    };
+
+    private static string NoIdioma((string Pt, string Es, string En) c, string idioma) =>
+        idioma switch { "English" => c.En, "Español" => c.Es, _ => c.Pt };
+
+    /// <summary>Condições de pagamento sugeridas no idioma da proposta.</summary>
+    public static string[] OpcoesPagamento(string idioma) =>
+        CondicoesPagamento.Select(c => NoIdioma(c, idioma)).ToArray();
+
+    /// <summary>
+    /// Condição de pagamento no idioma da proposta: uma das sugeridas (em
+    /// qualquer idioma) vira a versão do idioma escolhido; texto digitado à
+    /// mão sai como foi escrito.
+    /// </summary>
+    public static string PagamentoNoIdioma(string? texto, string idioma)
+    {
+        var t = (texto ?? "").Trim();
+        foreach (var c in CondicoesPagamento)
+            if (t == c.Pt || t == c.Es || t == c.En) return NoIdioma(c, idioma);
+        return t;
+    }
+
     public static readonly string[] Idiomas = { "Português", "English", "Español" };
     public static readonly string[] Moedas = { "BRL", "USD", "EUR", "CLP", "PEN" };
     public static readonly string[] Segmentos = { "Service", "NB", "AFM", "Intercompany" };
@@ -290,6 +334,12 @@ public static class Servicos
         copia.Id = NovoIdProposta();
         copia.CriadaEm = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
         copia.Status = "Rascunho";
+        // a cópia entra no pricing atual (a original fica como estava)
+        if (System.Text.Json.JsonSerializer.Deserialize<PricingParams>(string.IsNullOrWhiteSpace(copia.PricingJson) ? "{}" : copia.PricingJson) is { } par)
+        {
+            Rascunho.AtualizarPricingAntigo(par);
+            copia.PricingJson = System.Text.Json.JsonSerializer.Serialize(par);
+        }
         return copia;
     }
 
@@ -389,7 +439,9 @@ public static class Servicos
         "Proposta: {numero} (rev. {rev})\r\nCliente: {cliente} - {cidade}\r\nEscopo: {referencia}\r\nBU: {bu}\r\n\r\n" +
         "Custo total: R$ {custo_total}\r\nCusto com riscos: R$ {custo_riscos}\r\n" +
         "Venda liquida (sem impostos): R$ {venda_liquida}\r\nValor com impostos: R$ {valor_impostos}\r\n" +
-        "Project Margin: {pm}\r\nContribution Margin: {cm}\r\nMarkup: {markup}\r\n\r\n" +
+        "Protected Margin: {protected_margin}\r\nRisco/Contingência: {risco}\r\n" +
+        "Project Margin: {pm}\r\nProtected PM: {protected_pm}\r\nTotal Project Margin: {total_pm}\r\n" +
+        "Contribution Margin: {cm}\r\nMarkup: {markup}\r\n\r\n" +
         "Preparada por: {preparada_por}");
 
     /// <summary>Substitui as variáveis {…} de um modelo pelos dados da proposta.</summary>
@@ -413,6 +465,10 @@ public static class Servicos
             .Replace("{custo_riscos}", Pricing.Moeda(c.CustoComRisco))
             .Replace("{venda_liquida}", Pricing.Moeda(c.VendaLiquida))
             .Replace("{valor_impostos}", Pricing.Moeda(doc.Total))
+            .Replace("{protected_margin}", $"R$ {Pricing.Moeda(c.ProtectedMargin)} ({Pricing.Porcento(c.ProtectedSobreVenda)} da venda)")
+            .Replace("{risco}", "R$ " + Pricing.Moeda(c.Contingencia))
+            .Replace("{protected_pm}", Pricing.Porcento(c.ProtectedSobreVenda))
+            .Replace("{total_pm}", Pricing.Porcento(c.MargemComProtected))
             .Replace("{pm}", Pricing.Porcento(c.ProjectMargin))
             .Replace("{cm}", Pricing.Porcento(c.ContributionMargin))
             .Replace("{markup}", c.Markup.ToString("0.0000"));
@@ -441,11 +497,76 @@ public static class Servicos
         return Mailto(para, PreencherModelo(assunto, p, doc), PreencherModelo(corpo, p, doc));
     }
 
+    /// <summary>Largura e altura (pixels) de uma imagem em data URI — PNG, JPEG, GIF ou SVG; null se não der para ler.</summary>
+    public static (int Largura, int Altura)? TamanhoDaImagem(string dataUri)
+    {
+        try
+        {
+            var virgula = dataUri.IndexOf(',');
+            if (!dataUri.StartsWith("data:", StringComparison.OrdinalIgnoreCase) || virgula < 0) return null;
+            var cabeca = dataUri[..virgula];
+            var dados = dataUri[(virgula + 1)..];
+            byte[] b = cabeca.Contains(";base64", StringComparison.OrdinalIgnoreCase)
+                ? Convert.FromBase64String(dados)
+                : System.Text.Encoding.UTF8.GetBytes(Uri.UnescapeDataString(dados));
+
+            int Be16(int i) => (b[i] << 8) | b[i + 1];
+            int Be32(int i) => (b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3];
+
+            // PNG: IHDR logo no começo
+            if (b.Length > 24 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47)
+                return (Be32(16), Be32(20));
+            // GIF
+            if (b.Length > 10 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F')
+                return (b[6] | (b[7] << 8), b[8] | (b[9] << 8));
+            // JPEG: anda pelos marcadores até o SOF
+            if (b.Length > 4 && b[0] == 0xFF && b[1] == 0xD8)
+            {
+                var i = 2;
+                while (i + 9 < b.Length)
+                {
+                    if (b[i] != 0xFF) { i++; continue; }
+                    var m = b[i + 1];
+                    if (m is >= 0xC0 and <= 0xCF && m is not (0xC4 or 0xC8 or 0xCC))
+                        return (Be16(i + 7), Be16(i + 5));
+                    if (m is 0xD8 or 0x01 or (>= 0xD0 and <= 0xD7)) { i += 2; continue; }
+                    i += 2 + Be16(i + 2);
+                }
+                return null;
+            }
+            // SVG: width/height do <svg> ou o viewBox
+            var texto = System.Text.Encoding.UTF8.GetString(b);
+            var svg = System.Text.RegularExpressions.Regex.Match(texto, @"<svg\b[^>]*>", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (!svg.Success) return null;
+            double? Attr(string nome)
+            {
+                var a = System.Text.RegularExpressions.Regex.Match(svg.Value, $@"\b{nome}\s*=\s*[""']([\d.]+)(px)?[""']");
+                return a.Success ? double.Parse(a.Groups[1].Value, CultureInfo.InvariantCulture) : null;
+            }
+            if (Attr("width") is { } w && Attr("height") is { } h) return ((int)w, (int)h);
+            var vb = System.Text.RegularExpressions.Regex.Match(svg.Value, @"viewBox\s*=\s*[""'][\d.\-]+[\s,]+[\d.\-]+[\s,]+([\d.]+)[\s,]+([\d.]+)");
+            if (vb.Success)
+                return ((int)double.Parse(vb.Groups[1].Value, CultureInfo.InvariantCulture), (int)double.Parse(vb.Groups[2].Value, CultureInfo.InvariantCulture));
+            return null;
+        }
+        catch (Exception) { return null; }
+    }
+
     /// <summary>Logo do cabeçalho: imagem enviada em Identidade Visual ou o wordmark padrão.</summary>
     public static string LogoHtml(string? logoDataUri = null)
     {
         if (!string.IsNullOrEmpty(logoDataUri))
-            return $"<img src='{logoDataUri}' alt='Howden' style='height:72px' />";
+        {
+            // o Word ignora o "height" do CSS e abre a imagem no tamanho original:
+            // vai a largura e a altura também como atributos, na proporção da imagem
+            const int altura = 72;
+            var largura = TamanhoDaImagem(logoDataUri) is { } t && t.Altura > 0
+                ? (int)Math.Round(altura * (double)t.Largura / t.Altura) : 0;
+            var tamanho = largura > 0
+                ? $"width='{largura}' height='{altura}' style='width:{largura}px;height:{altura}px'"
+                : $"height='{altura}' style='height:{altura}px'";
+            return $"<img src='{logoDataUri}' alt='Howden' {tamanho} />";
+        }
 
         return
             "<div style='font-family:Arial,sans-serif;line-height:1'>" +
@@ -528,7 +649,11 @@ public static class Servicos
 
         foreach (var v in variaveis.Where(v => v.Incluso))
             Inc(v.Chave, v.Texto);
-        Inc("inc.mobilizacao", idioma switch
+        // horário de trabalho: com o padrão, o texto automático (fim de semana / 2º turno);
+        // com outro texto escolhido na proposta, ele
+        if (!Jornada.EhDeFabrica(p.Jornada))
+            notas.Add(new("inc.mobilizacao", "incluso", Jornada.DaProposta(p.Jornada) + ";"));
+        else Inc("inc.mobilizacao", idioma switch
         {
             "English" => "This quotation covers all services, mobilization and demobilization" +
                 (temFds ? "" : " on weekdays (Monday to Friday, except holidays)") +
@@ -689,17 +814,38 @@ public static class Servicos
                Secao("gerais", tGerais, navy, "✓", "14px");
     }
 
-    public static string DocHtml(Proposta p, Pricing.Documento doc, string? logo, BillingInfo? fat, string? repInfo = null, string? notas = null) =>
+    /// <summary>Os dados bancários da moeda (título + quadro) ou, sem bloco, a linha do banco do cadastro.</summary>
+    private static string BancarioHtml(Proposta p, string? bancario, string bancoLinha)
+    {
+        var linhas = DadosBancarios.Linhas(bancario);
+        if (linhas.Count == 0)
+            return bancoLinha == "" ? "" : $"<p style='margin:12px 0 0'><span style='border:1px solid #d5dae4;border-radius:3px;padding:5px 12px;display:inline-block;color:#23253F'><b>{bancoLinha}</b></span></p>";
+        string Celula(string t) => string.Concat(DadosBancarios.Trechos(DadosBancarios.NoIdioma(t, p.Idioma)).Select(x =>
+            x.Negrito ? $"<b>{System.Net.WebUtility.HtmlEncode(x.Texto)}</b>" : System.Net.WebUtility.HtmlEncode(x.Texto)));
+        var duas = linhas.Any(l => l.Direita.Length > 0);
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"<p style='margin:12px 0 4px;font-weight:bold;color:#23253F'>{System.Net.WebUtility.HtmlEncode(DadosBancarios.Titulo(p.Moeda, p.Idioma))}</p>");
+        sb.Append("<table style='border-collapse:collapse;font-size:8.5pt;color:#23253F'>");
+        foreach (var l in linhas)
+            sb.Append(duas
+                ? $"<tr><td style='padding:1px 18px 1px 0;vertical-align:top'>{Celula(l.Esquerda)}</td><td style='padding:1px 0;vertical-align:top'>{Celula(l.Direita)}</td></tr>"
+                : $"<tr><td style='padding:1px 0'>{Celula(l.Esquerda)}</td></tr>");
+        sb.Append("</table>");
+        return sb.ToString();
+    }
+
+    public static string DocHtml(Proposta p, Pricing.Documento doc, string? logo, BillingInfo? fat, string? repInfo = null, string? notas = null, string? bancario = null) =>
         $@"<html><head><meta charset='utf-8'><title>Proposta {System.Net.WebUtility.HtmlEncode(p.Numero)}</title>
 <style>body {{ font-family: Arial, sans-serif; color: #3C465A; font-size: 9pt; margin: 32px; }}</style>
-</head><body>{DocBody(p, doc, logo, fat, repInfo, notas)}</body></html>";
+</head><body>{DocBody(p, doc, logo, fat, repInfo, notas, bancario)}</body></html>";
 
     /// <summary>
     /// Miolo do documento — compartilhado entre a impressão/PDF e o Word.
     /// Mesmas cores do modelo oficial: Arial, títulos navy #141E32, texto
     /// #3C465A e caixas/tabelas em azul #004785. Estilos inline por causa do Word.
     /// </summary>
-    public static string DocBody(Proposta p, Pricing.Documento doc, string? logo, BillingInfo? billing, string? repInfo = null, string? notas = null)
+    /// <param name="bancario">O bloco de dados bancários da BU na moeda da proposta (<see cref="DadosBancarios"/>); vazio = o banco do cadastro da BU.</param>
+    public static string DocBody(Proposta p, Pricing.Documento doc, string? logo, BillingInfo? billing, string? repInfo = null, string? notas = null, string? bancario = null)
     {
         const string azul = "#004785";
         const string navy = "#141E32";
@@ -784,9 +930,33 @@ public static class Servicos
             "Español" => "ALCANCE DEL SERVICIO",
             _ => "ESCOPO DO SERVIÇO",
         };
-        var escopoHtml = string.IsNullOrWhiteSpace(p.EscopoDetalhado) ? "" : $@"
+        // Atividades de assessoria e padrões de escopo marcados (tic), no idioma da proposta.
+        string Topicos(List<GrupoDeTopicos> grupos) => string.Concat(grupos.Select(g =>
+            $"<p style='margin:8px 0 2px;font-weight:bold;font-size:8.5pt;color:{navy}'>{E(Traducoes.Item(g.Titulo, p.Idioma))}:</p>" +
+            "<ul style='margin:0;padding-left:18px'>" +
+            string.Concat(g.Itens.Select((i, n) => $"<li style='margin:1px 0;color:{corpo};font-size:8.5pt'>{E(Data.Topicos.ComPontuacao(Traducoes.Item(i, p.Idioma), n == g.Itens.Count - 1))}</li>")) +
+            "</ul>"));
+        var atividades = Data.Topicos.Marcados(p.AtividadesMarcadas);
+        var padroesEscopo = Data.Topicos.Marcados(p.EscopoMarcado);
+        var temTexto = !string.IsNullOrWhiteSpace(p.EscopoDetalhado);
+        var escopoHtml = atividades.Count == 0 && padroesEscopo.Count == 0 && !temTexto ? "" : $@"
 <p style='margin:18px 0 4px;font-weight:bold;font-size:10pt;color:{navy}'>{tituloEscopo}</p>
-<p style='margin:0;color:{corpo};font-size:8.5pt'>{E(p.EscopoDetalhado.Trim()).Replace("\r\n", "\n").Replace("\n", "<br/>")}</p>";
+{Topicos(atividades)}{Topicos(padroesEscopo)}
+{(temTexto ? $"<p style='margin:6px 0 0;color:{corpo};font-size:8.5pt'>{E(p.EscopoDetalhado.Trim()).Replace("\r\n", "\n").Replace("\n", "<br/>")}</p>" : "")}";
+
+        // Condição de pagamento: logo acima do escopo, só se foi preenchida.
+        // Cada "•" vira uma linha.
+        var tituloPagamento = p.Idioma switch
+        {
+            "English" => "PAYMENT TERMS",
+            "Español" => "CONDICIONES DE PAGO",
+            _ => "CONDIÇÕES DE PAGAMENTO",
+        };
+        var pagamento = PagamentoNoIdioma(p.CondicaoPagamento, p.Idioma);
+        var pagamentoHtml = pagamento == "" ? "" : $@"
+<p style='margin:18px 0 4px;font-weight:bold;font-size:10pt;color:{navy}'>{tituloPagamento}</p>
+<p style='margin:0;color:{corpo};font-size:8.5pt'>{string.Join("<br/>", pagamento.Replace("\r\n", "\n").Split('\n', '•')
+            .Select(l => l.Trim()).Where(l => l != "").Select(l => (pagamento.Contains('•') ? "• " : "") + E(l)))}</p>";
 
         var fat = billing ?? FaturamentoPadrao(p.Bu);
         var bancoLinha = string.IsNullOrWhiteSpace(fat.BancoNome) ? "" :
@@ -885,13 +1055,15 @@ public static class Servicos
 {linhasAdic}
 </table>")}
 
+{pagamentoHtml}
+
 {escopoHtml}
 
 {notas}
 
 <p style='margin:26px 0 4px;font-weight:bold;font-size:10pt;color:{navy}'>{L.Faturamento}</p>
 <p style='margin:0;color:{corpo}'><b style='color:{navy}'>{E(fat.Razao)}</b><br/>{E(fat.Endereco)}{(string.IsNullOrWhiteSpace(fat.Registro) ? "" : $"<br/><span style='color:{sec}'>{E(fat.Registro)}</span>")}</p>
-{(bancoLinha == "" ? "" : $"<p style='margin:12px 0 0'><span style='border:1px solid #d5dae4;border-radius:3px;padding:5px 12px;display:inline-block;color:#23253F'><b>{bancoLinha}</b></span></p>")}
+{BancarioHtml(p, bancario, bancoLinha)}
 
 <p style='color:{rod};font-style:italic;margin-top:26px'>{L.PreparadaPor} {D(p.PreparadaPor)}{(string.IsNullOrWhiteSpace(p.RevisadaPor) ? "" : $" · {L.RevisadaPor} {E(p.RevisadaPor)}")} · {E(p.Ano)} · BU {E(p.Bu)}</p>
 </div>";

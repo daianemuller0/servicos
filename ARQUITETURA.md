@@ -83,7 +83,9 @@ servicos/
 
 ```
 custo (MO + despesas)
-  → + risco de variação                        (PRICING E36/E38)
+  → + Protected Margin (padrão 2%)             (PRICING F14:F33 → G34, E36)
+  → + Risco/Contingência (padrão 3,70%) sobre o custo já com a Protected Margin
+                                               (PRICING D37 × G34 = E37)
   → ÷ (1 − provisões − margem alvo)            (PRICING E52 — "montar preço a partir da margem")
   = VENDA LÍQUIDA (valor sem impostos)         (PRICING Q18)
   → ÷ (1 − PIS − COFINS − ISS)                 (PRICING Q20)
@@ -98,8 +100,21 @@ custo (MO + despesas)
   dos representantes 1 e 2 — que entra sozinha ao escolher o representante no
   cadastro e continua editável por proposta. Total padrão sem representante:
   1,65644%, igual ao D46 da planilha.
+- **Protected Margin e Risco/Contingência** (pricing de 13/11/26, o mesmo do
+  AFM_HSA): a Protected Margin (2%) entra em cada custo e o Risco/Contingência
+  (3,70%, antes "risco adicional" de 5%) incide sobre o custo já com ela.
+  Propostas gravadas antes guardam o risco delas e ficam sem Protected Margin
+  (o preço que o cliente recebeu não muda); cópia e nova revisão entram no
+  pricing atual (5% → 3,70% e PM 2%). Os dois valores estão gravados na própria
+  planilha-modelo (F14:F33 e D37).
+- **Margens** (como o PRICING): Project Margin (D55) é a margem pedida — a
+  Protected Margin fica no custo e não entra nela; ela volta como **Protected PM**
+  (D56 = (E33 + E36) ÷ venda líquida) e soma no **Total Project Margin**
+  (D57 = D55 + D56) e na Contribution Margin (D58).
 - **Provisões** (percentuais sobre a venda líquida): margem de negociação,
-  PM + SACH, garantia do projeto e portal.
+  PM + SACH, garantia do projeto e portal. O portal é a lista do AFM
+  (Petronect, Quadrem/Ariba, Unilink, NIMBI): % sobre a venda líquida ou um
+  valor-teto fixo, que a venda cobre como custo.
 - **Seguro garantia / fiança**: calculado como na planilha — % da venda coberta ×
   dias de cobertura × taxa anual do instrumento ÷ 365 (taxas da tabela
   Custo_Garantia: fiança bancária HSA 5% a.a., seguro garantia 1% a.a. etc.).
@@ -170,7 +185,26 @@ Igual ao projeto Licenças (`Data/ParquetStore.cs`, copiado sem alterações de 
 
 Entidades: `propostas`, `parametros` (tabela de custos, semeada), `representantes`
 (semeada com a tabela da planilha: 31 representantes com comissão e contato),
-`faturamento` (semeada com os dados da HSA-SP) e `branding` (logo).
+`faturamento` (semeada com os dados da HSA-SP e da HCHL) e `branding` (logo).
+
+**Horário de trabalho** (`Data/Jornada.cs`, componente `JornadaDeTrabalho`): o
+parágrafo "Proposta considera a mobilização e desmobilização durante semana ...
+das 08h00 às 17h00 incluindo 01 hora de descanso". A proposta guarda o texto
+(`Proposta.Jornada`, coluna `jornada`; em branco = padrão de fábrica). Os padrões
+salvos ficam na configuração (`padroes.jornada`, lista JSON) e aparecem para todos.
+O padrão de fábrica sai traduzido em EN/ES; texto editado sai como foi escrito.
+Na proposta completa é a 1ª das NOTAS (sem realce); na simples substitui a nota
+`inc.mobilizacao` quando o texto não é o padrão (com o padrão, continua o texto
+automático que muda com fim de semana / 2º turno).
+
+**Dados bancários por BU e moeda** (`Data/DadosBancarios.cs`): um bloco de texto
+por BU+moeda, na configuração (chave `banco.<BU>.<moeda>`); sem nada salvo vale o
+padrão de fábrica (HSA-SP: BRL Itaú, USD JPMorgan→Itaú, EUR Commerzbank→Itaú;
+HCHL: CLP, USD e EUR no HSBC). Formato: uma linha por linha do quadro,
+`esquerda | direita`, `*negrito*`. Na proposta (simples e completa) sai a
+razão social + endereço + registro da BU e, embaixo, o título da moeda
+("Dólar Americano – USD") e o quadro. Moeda sem bloco (ou bloco apagado) usa o
+banco do cadastro da BU (Banco/Agência/Conta), como antes.
 
 A pasta vem de `Data:Folder` no `appsettings.json`; sem configuração, usa `data/`.
 
@@ -212,7 +246,7 @@ O botão **Nova proposta** limpa e recarrega os itens padrão da Tabela de Custo
 | `/servicos/representantes` | Representantes | Cadastro dos representantes com % de comissão e contato |
 | `/servicos/parametros` | Tabela de Custos | Custo/hora e despesas padrão (com o multiplicador da hora-base) |
 | `/servicos/marca` | Identidade Visual | Logo usado no documento |
-| `/servicos/faturamento` | Dados de Faturamento | Razão social, endereço e banco por BU |
+| `/servicos/faturamento` | Dados de Faturamento | Razão social, endereço e registro por BU (saem em todas as moedas) e **dados bancários por moeda** (BRL/USD/EUR/CLP/PEN) |
 | `/servicos/propostas/export` | — | CSV das propostas (UTF-8 com BOM, separador `;`) |
 
 ---
@@ -226,6 +260,46 @@ compartilhado entre a impressão/PDF (`@media print` esconde a interface e mostr
 
 Os rótulos são traduzidos em **português, inglês e espanhol** (`Servicos.Labels`),
 como as macros `Macro_PT_br`, `Macro_Ingles` e `Macro_ESP` faziam.
+
+### Segundo padrão: a proposta completa (Word)
+
+O campo **Modelo** da proposta (Simples / Completa — padrão em E-mails e Padrões)
+decide o que os botões PDF e Word geram. A completa (`Data/PropostaCompleta.cs`)
+**preenche o modelo Word da equipe** (`Recursos/proposta-completa.docx`, o mesmo
+"Proposta Técnica Comercial" do AFM_HSA), com as ferramentas de preenchimento e a
+tradução (`Data/TraducaoDaProposta.cs`) trazidas de lá:
+
+- a seção 2 é a **Proposta Técnica de Serviços** (ASSESSORIA TÉCNICA → Escopo de
+  Fornecimento): "A HOWDEN fornecerá serviços de assessoria técnica de <escopo do
+  serviço escolhido no sistema>…", o que a assessoria consiste, o escopo detalhado e
+  as NOTAS, e depois os tópicos marcados com tic na proposta — **Descrição das
+  Atividades de Assessoria** e os padrões do **Escopo do Serviço** (Assessoria de
+  Montagem, Comissionamento e Start-up) — e o texto livre do escopo
+  (`Data/Topicos.cs`, tela `Components/Shared/TopicosComTic.razor`: item ou padrão
+  novo adicionado na proposta fica salvo na configuração e vale para todos; a
+  proposta guarda o texto do que foi marcado); em seguida, fixos, os **Entregáveis** e os
+  **Recursos Fornecidos pela Howden**, a **Infraestrutura e Recursos – Responsabilidade
+  CONTRATANTE** (tic; na proposta nova vem tudo marcado) e, se ligada, a **Equipe de
+  apoio** com as quantidades digitadas (função sem quantidade não sai); o horário das diárias sai em amarelo para conferir no Word (e, sem
+  escopo escolhido, o exemplo do modelo também). Ela substitui a antiga "Escopo de
+  Fornecimento / Descrição - Assessoria Técnica" do fim;
+- a seção 3 é a **Proposta Comercial de Serviços**, com os preços no padrão da
+  proposta de serviços da equipe: data prevista do serviço, tabelas ASSESSORIA
+  TÉCNICA e DESPESAS, TOTAL C/ IMPOSTOS, o resumo (sem impostos / c/ PIS e COFINS /
+  c/ PIS, COFINS e ISS), os itens opcionais (INFORMAÇÕES COMPLEMENTARES — NÃO
+  INCLUSO) e as notas (*) e (**);
+- ficam capa, contatos, introdução, NOTAS IMPORTANTES,
+  impostos de serviço (PIS, COFINS e ISS inclusos, com o código fiscal), condição de
+  pagamento, prazo, validade, faturamento, notas, sistema de gestão, **Assessoria
+  Técnica no Campo** (diária sem impostos e sem despesas; sáb/dom/feriado = 2×),
+  Anexos e Comentários;
+- saem as partes de ventilador (Proposta Técnica, limites, itens e exclusos de
+  fornecimento, desenho, ISO 13348, Coanda, padrões, mancais) e o local de entrega;
+- HCHL/HPU: Howden Chile/Perú na capa, valor líquido e os Términos y Condiciones
+  (`Recursos/termos-hchl-hpu-es.txt`) no fim.
+
+O PDF é o mesmo Word convertido pelo Microsoft Word do computador (ou pelo
+LibreOffice) — `Data/PdfDaProposta.cs`.
 
 ---
 
