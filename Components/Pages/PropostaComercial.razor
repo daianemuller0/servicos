@@ -493,8 +493,8 @@
         o valor dela é diluído nas diárias. Margem e comissões: <a href="/servicos/proposta">Pricing e Custos</a>.
     </div>
     <div style="display:flex; gap:8px">
-        <a class="btn-ghost" href="@Servicos.MailtoEnvio(P, DocA, Cfg)">✉ E-mail de envio</a>
-        <a class="btn-ghost" href="@Servicos.MailtoAprovacao(P, Doc, Cfg)">✅ E-mail de aprovação</a>
+        <button class="btn-ghost" disabled="@_abrindoEmail" @onclick="() => AbrirEmail(false)">✉ E-mail de envio</button>
+        <button class="btn-ghost" disabled="@_abrindoEmail" @onclick="() => AbrirEmail(true)">✅ E-mail de aprovação</button>
     </div>
 </div>
 
@@ -589,6 +589,32 @@
     [SupplyParameterFromQuery(Name = "id")] public string? PropostaId { get; set; }
 
     private string? _msg, _erro, _logo;
+
+    private bool _abrindoEmail;
+
+    /// <summary>
+    /// Abre o e-mail (envio ao cliente ou aprovação interna) no Outlook clássico,
+    /// com a assinatura de quem envia. Sem Outlook clássico, cai no link mailto:.
+    /// </summary>
+    private async Task AbrirEmail(bool aprovacao)
+    {
+        if (_abrindoEmail) return;
+        _abrindoEmail = true; _erro = null; _msg = "Abrindo o e-mail no Outlook…";
+        StateHasChanged();
+        try
+        {
+            var (para, assunto, corpo) = aprovacao
+                ? Servicos.EmailAprovacao(P, Doc, Cfg)
+                : Servicos.EmailEnvio(P, DocA, Cfg);
+            var (ok, msg) = await EmailOutlook.AbrirAsync(para, assunto, corpo);
+            if (ok) { _msg = msg; return; }
+            _msg = null;
+            _erro = msg + " Abrindo no programa de e-mail padrão.";
+            var link = aprovacao ? Servicos.MailtoAprovacao(P, Doc, Cfg) : Servicos.MailtoEnvio(P, DocA, Cfg);
+            await JS.InvokeVoidAsync("open", link, "_self");
+        }
+        finally { _abrindoEmail = false; }
+    }
     /// <summary>Nome da última planilha gerada — mostra o aviso do "Calcular Preço".</summary>
     private string? _avisoExcel;
     private List<BillingInfo> _faturamentos = new();

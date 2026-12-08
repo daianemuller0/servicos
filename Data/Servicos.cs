@@ -401,9 +401,9 @@ public static class Servicos
     };
 
     // ---- e-mails prontos (substituem as macros de Outlook da planilha) ----
-    // Em vez de automatizar o Outlook (que exigia o Outlook instalado), os botões
-    // abrem o cliente de e-mail padrão com destinatário, assunto e corpo prontos;
-    // basta anexar o PDF/Word gerado e enviar.
+    // Os botões abrem o e-mail no Outlook clássico (EmailOutlook, com a
+    // assinatura de quem envia). Sem Outlook clássico, caem no link mailto:,
+    // que abre o programa de e-mail padrão do Windows.
 
     private static string Mailto(string para, string assunto, string corpo) =>
         $"mailto:{Uri.EscapeDataString(para)}?subject={Uri.EscapeDataString(assunto)}&body={Uri.EscapeDataString(corpo)}";
@@ -478,23 +478,35 @@ public static class Servicos
         cfg is not null && cfg.TryGetValue(chave, out var v) && !string.IsNullOrWhiteSpace(v) ? v : null;
 
     /// <summary>E-mail de envio da proposta ao cliente, no idioma da proposta.</summary>
-    public static string MailtoEnvio(Proposta p, Pricing.Documento doc, IReadOnlyDictionary<string, string>? cfg = null)
+    public static (string Para, string Assunto, string Corpo) EmailEnvio(Proposta p, Pricing.Documento doc, IReadOnlyDictionary<string, string>? cfg = null)
     {
         var chave = p.Idioma switch { "English" => "en", "Español" => "es", _ => "pt" };
         var padrao = ModeloEnvioPadrao(p.Idioma);
         var assunto = Cfg(cfg, $"email.envio.{chave}.assunto") ?? padrao.Assunto;
         var corpo = Cfg(cfg, $"email.envio.{chave}.corpo") ?? padrao.Corpo;
-        return Mailto(p.ContatoEmail, PreencherModelo(assunto, p, doc), PreencherModelo(corpo, p, doc));
+        return (p.ContatoEmail, PreencherModelo(assunto, p, doc), PreencherModelo(corpo, p, doc));
+    }
+
+    public static string MailtoEnvio(Proposta p, Pricing.Documento doc, IReadOnlyDictionary<string, string>? cfg = null)
+    {
+        var (para, assunto, corpo) = EmailEnvio(p, doc, cfg);
+        return Mailto(para, assunto, corpo);
     }
 
     /// <summary>E-mail interno de aprovação do pricing.</summary>
-    public static string MailtoAprovacao(Proposta p, Pricing.Documento doc, IReadOnlyDictionary<string, string>? cfg = null)
+    public static (string Para, string Assunto, string Corpo) EmailAprovacao(Proposta p, Pricing.Documento doc, IReadOnlyDictionary<string, string>? cfg = null)
     {
         var padrao = ModeloAprovacaoPadrao();
         var assunto = Cfg(cfg, "email.aprovacao.assunto") ?? padrao.Assunto;
         var corpo = Cfg(cfg, "email.aprovacao.corpo") ?? padrao.Corpo;
         var para = Cfg(cfg, "email.aprovacao.para") ?? "";
-        return Mailto(para, PreencherModelo(assunto, p, doc), PreencherModelo(corpo, p, doc));
+        return (para, PreencherModelo(assunto, p, doc), PreencherModelo(corpo, p, doc));
+    }
+
+    public static string MailtoAprovacao(Proposta p, Pricing.Documento doc, IReadOnlyDictionary<string, string>? cfg = null)
+    {
+        var (para, assunto, corpo) = EmailAprovacao(p, doc, cfg);
+        return Mailto(para, assunto, corpo);
     }
 
     /// <summary>Largura e altura (pixels) de uma imagem em data URI — PNG, JPEG, GIF ou SVG; null se não der para ler.</summary>
