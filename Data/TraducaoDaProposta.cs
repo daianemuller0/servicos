@@ -55,6 +55,9 @@ public static class TraducaoDaProposta
         ("Fone:", "Phone:", "Fono:"),
         ("Telefone:", "Phone:", "Fono:"),
         ("Preparada por:", "Prepared by:", "Preparada por:"),
+        ("Proposta de Serviços", "Service Proposal", "Propuesta de Servicios"),
+        ("Elaborado:", "Prepared by:", "Elaborado por:"),
+        ("Revisado:", "Reviewed by:", "Revisado por:"),
         ("Contatos Howden", "Howden Contacts", "Contactos Howden"),
         ("Representante:", "Sales Agent:", "Sales Agent:"),
         ("Ref.:", "Ref.:", "Ref.:"),
@@ -337,7 +340,7 @@ public static class TraducaoDaProposta
             new(R(@"Prazo de entrega: ?a confirmar"), (m, en) => en ? $"Delivery time:{Parte} to be confirmed" : $"Plazo de entrega:{Parte} a confirmar"),
 
             // valores (no inglês, 1,234.56)
-            new(R(@"(R\$|US\$|[A-Z]{3}) (-?[\d.,]+)"), (m, en) => $"{m.Groups[1].Value} {(en ? NumeroEmIngles(m.Groups[2].Value) : m.Groups[2].Value)}"),
+            new(R(@"(R\$|US\$|BRL|USD|EUR|CLP|PEN) (-?[\d.,]+)"), (m, en) => $"{m.Groups[1].Value} {(en ? NumeroEmIngles(m.Groups[2].Value) : m.Groups[2].Value)}"),
 
             // impostos
             new(R(@"(PIS|COFINS|IPI|ISS): ([\d.,]+%) (incluso|não incluso)(;?)(.*)"), (m, en) =>

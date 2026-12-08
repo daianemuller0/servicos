@@ -306,9 +306,53 @@ internal sealed class PreenchimentoCompleto
         MesmaFonteDoCliente(capa);
         Rotulo(capa, "Preparada por:", _p.PreparadaPor);
 
+        // capa nova (dez/2026): cliente em bloco, nossa/sua referência, elaborado e revisado
+        Rotulo(capa, "Nossa referência:", Referencia());
+        Rotulo(capa, "Sua referência:", _p.Referencia);
+        Rotulo(capa, "Elaborado:", _p.PreparadaPor);
+        Rotulo(capa, "Revisado:", _p.RevisadaPor);
+        MesmoFormato(capa, "Elaborado:", "Nossa referência:");
+        BlocoDoCliente(capa);
+
         // a faixa azul: Howden Chile / Howden Perú (a HSA fica com Howden South America)
         if (DeFora && capa.Descendants<Paragraph>().FirstOrDefault(p => Texto(p).Trim() == "Howden South America") is { } faixa)
             Escrever(faixa, Servicos.NomeCurtoBu(_p.Bu));
+    }
+
+    /// <summary>O valor de um rótulo com a mesma fonte do valor de outro (a célula vazia do modelo não tem fonte).</summary>
+    private static void MesmoFormato(Table capa, string deRotulo, string paraRotulo)
+    {
+        var molde = Celula(capa, deRotulo)?.NextSibling<TableCell>()?.Descendants<Run>()
+            .FirstOrDefault(r => r.Elements<Text>().Any())?.RunProperties;
+        if (molde is null || Celula(capa, paraRotulo)?.NextSibling<TableCell>() is not { } alvo) return;
+        foreach (var run in alvo.Descendants<Run>().Where(r => r.Elements<Text>().Any()))
+        {
+            run.RunProperties?.Remove();
+            run.PrependChild((RunProperties)molde.CloneNode(true));
+        }
+    }
+
+    /// <summary>
+    /// O bloco do cliente da capa nova: uma linha por campo ({cliente.nome},
+    /// {cliente.cidade}, {cliente.contato.nome}, .telefone, .email). Campo vazio, a linha sai.
+    /// </summary>
+    private void BlocoDoCliente(Table capa)
+    {
+        var valores = new Dictionary<string, string>
+        {
+            ["{cliente.nome}"] = _p.Cliente,
+            ["{cliente.cidade}"] = Cidade(),
+            ["{cliente.contato.nome}"] = _p.ContatoNome,
+            ["{cliente.contato.telefone}"] = _p.ContatoTelefone,
+            ["{cliente.contato.email}"] = _p.ContatoEmail,
+        };
+        foreach (var p in capa.Descendants<Paragraph>().ToList())
+        {
+            var texto = Texto(p).Trim();
+            if (!valores.TryGetValue(texto, out var valor)) continue;
+            if (string.IsNullOrWhiteSpace(valor)) p.Remove();
+            else Escrever(p, valor.Trim());
+        }
     }
 
     private void MesmaFonteDoCliente(Table capa)
@@ -492,6 +536,8 @@ internal sealed class PreenchimentoCompleto
 
         if (Capa0().NextSibling<Paragraph>() is { } quebra &&
             quebra.Descendants<Break>().Any(b => b.Type?.Value == BreakValues.Page) && Texto(quebra).Trim().Length == 0 &&
+            // a capa nova tem a foto, os logos e o "Service" ancorados neste parágrafo: aí ele fica
+            !quebra.Descendants<Drawing>().Any() && !quebra.Descendants<AlternateContent>().Any() &&
             quebra.NextSibling<Paragraph>() is { } seguinte)
         {
             quebra.Remove();
