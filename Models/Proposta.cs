@@ -187,6 +187,15 @@ public class PricingParams
     public string CofinsPct { get; set; } = "7.6";
     public string IssPct { get; set; } = "7";             // 2% Itatiba + 5% outro município
 
+    /// <summary>
+    /// Retenção na fonte do país de destino (serviço exportado), cadastrada por
+    /// país na tela "E-mails e Padrões". Soma-se aos impostos no preço: o cliente
+    /// desconta a retenção do pagamento e a Howden recebe o valor líquido.
+    /// </summary>
+    public string RetencaoPct { get; set; } = "0";
+    /// <summary>País de destino da exportação ("" = venda no Brasil / BU local).</summary>
+    public string RetencaoPais { get; set; } = "";
+
     /// <summary>Taxa administrativa mostrada sobre as despesas na apresentação ao cliente.</summary>
     public string TaxaAdmPct { get; set; } = "40";
 

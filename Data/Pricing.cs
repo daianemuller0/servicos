@@ -169,7 +169,7 @@ public static class Pricing
     {
         if (meta <= 0 || c.CustoComRisco <= 0) return 0;
         var teto = TetoPortal(p);
-        var denImp = 1 - Pct(p.PisPct) - Pct(p.CofinsPct) - Pct(p.IssPct);
+        var denImp = 1 - Pct(p.PisPct) - Pct(p.CofinsPct) - Pct(p.IssPct) - Pct(p.RetencaoPct);
         var vendaLiquida = meta * denImp;
         if (vendaLiquida <= 0) return 0;
         var provisoes = ComissoesFrac(p) + Pct(p.MargemNegociacaoPct) + Pct(p.PmSachPct)
@@ -241,6 +241,9 @@ public static class Pricing
         double ComissoesFracTotal, double Dsr,
         double ProtectedMargin = 0, double Contingencia = 0)
     {
+        /// <summary>Retenção na fonte do país de destino, embutida no preço (exportação).</summary>
+        public double Retencao { get; init; }
+
         /// <summary>Custo com a Protected Margin (PRICING G34): a base do Risco/Contingência.</summary>
         public double CustoComProtected => CustoTotal + ProtectedMargin;
 
@@ -300,7 +303,8 @@ public static class Pricing
         var pis = Pct(p.PisPct);
         var cofins = Pct(p.CofinsPct);
         var iss = Pct(p.IssPct);
-        var denImp = 1 - pis - cofins - iss;
+        var ret = Pct(p.RetencaoPct);
+        var denImp = 1 - pis - cofins - iss - ret;
 
         // Total cravado pela ferramenta de meta: apara resíduo de arredondamento
         // da margem e da busca em degraus (≤ 50 centavos) para bater em ponto.
@@ -339,7 +343,7 @@ public static class Pricing
             custo > 0 ? comImpostos / custo : 0,
             markup, pm, cm,
             comissoesFrac, vendaLiquida * Pct(p.DsrFatorPct) * salesFrac,
-            protegida, contingencia);
+            protegida, contingencia) { Retencao = comImpostos * ret };
     }
 
     // ---------- itens já precificados (o que sai impresso na proposta) ----------

@@ -870,7 +870,19 @@ internal sealed class PreenchimentoCompleto
         if (_semImpostos)
         {
             var empresa = Servicos.NomeCurtoBu(_p.Bu);
-            if (pis is not null) Escrever(pis, T3(
+            if (pis is not null && Servicos.PaisExportacao(_p) is not null)
+            {
+                // BU do Brasil vendendo para fora: sem PIS/COFINS/ISS/ICMS/IPI, com a retenção do país (se houver)
+                Escrever(pis, T3("Exportação de serviços: não incidem PIS, COFINS, ISS, ICMS e IPI;",
+                                 "Export of services: PIS, COFINS, ISS, ICMS and IPI do not apply;",
+                                 "Exportación de servicios: no inciden PIS, COFINS, ISS, ICMS e IPI;"));
+                if (_a.Calculo.Retencao > 0.005 && cofins is not null)
+                {
+                    Escrever(cofins, Servicos.TextoRetencao(_d.Params, _p.Idioma));
+                    cofins = null;   // fica no documento
+                }
+            }
+            else if (pis is not null) Escrever(pis, T3(
                 $"Os preços cotados não incluem nenhum tipo de imposto ou retenção; são os valores líquidos a serem pagos à {empresa}.",
                 $"The quoted prices do not include any kind of tax or withholding; they are the net amounts to be paid to {empresa}.",
                 $"Los precios cotizados no incluyen ningún tipo de impuesto o retención; son los valores netos a pagar a {empresa}."));

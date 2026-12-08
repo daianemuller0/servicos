@@ -91,6 +91,7 @@ public abstract class PaginaProposta : ComponentBase, IDisposable
         else
         {
             R.Params.PisPct = "0"; R.Params.CofinsPct = "0"; R.Params.IssPct = "0";
+            R.Params.RetencaoPct = "0"; R.Params.RetencaoPais = "";
             R.Proposta.Idioma = "Español";
             R.Proposta.Moeda = Data.Servicos.MoedaPadrao(bu);
         }
@@ -98,6 +99,35 @@ public abstract class PaginaProposta : ComponentBase, IDisposable
         // Moeda do custo: a padrão da BU nova (Chile CLP, Peru USD, Brasil BRL).
         R.Params.MoedaCusto = Data.Servicos.MoedasDaBu(bu)[0];
         if (pais != paisAntes) R.TrocarTabela(Parametros.All(), pais, R.Params.MoedaCusto);
+        if (pais == "Brasil") AplicarDestino();
+    }
+
+    /// <summary>
+    /// Impostos pelo país de destino (BUs do Brasil). Serviço para fora do
+    /// Brasil (exportação): PIS, COFINS e ISS zerados — ICMS e IPI nem entram
+    /// em serviço — e entra a retenção cadastrada para o país (Colômbia,
+    /// Guatemala…). Voltando para o Brasil, os impostos brasileiros voltam.
+    /// </summary>
+    protected void AplicarDestino()
+    {
+        if (Data.Servicos.PaisDaBu(R.Proposta.Bu) != "Brasil") return;
+        var pais = Data.Servicos.PaisExportacao(R.Proposta);
+        if (pais is not null)
+        {
+            R.Params.PisPct = "0"; R.Params.CofinsPct = "0"; R.Params.IssPct = "0";
+            R.Params.RetencaoPais = pais;
+            R.Params.RetencaoPct = Data.Servicos.RetencaoDoPais(Cfg, pais);
+            R.Proposta.Destino = "Exportação";
+        }
+        else if (!string.IsNullOrEmpty(R.Params.RetencaoPais))
+        {
+            // estava como exportação e voltou para o Brasil
+            R.Params.PisPct = "1.65";
+            R.Params.CofinsPct = "7.6";
+            R.Params.IssPct = Data.Servicos.IssPadrao(R.Proposta.Bu);
+            R.Params.RetencaoPais = ""; R.Params.RetencaoPct = "0";
+            R.Proposta.Destino = "Nacional";
+        }
     }
 
     /// <summary>
@@ -121,6 +151,7 @@ public abstract class PaginaProposta : ComponentBase, IDisposable
     /// </summary>
     protected void PaisDestinoMudou()
     {
+        AplicarDestino();
         var moeda = Data.Servicos.MoedaDoPais(R.Proposta.Cidade);
         if (moeda is null || moeda == R.Proposta.Moeda) return;
         R.Proposta.Moeda = moeda;

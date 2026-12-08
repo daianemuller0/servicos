@@ -109,6 +109,34 @@
 </div>
 
 <div class="panel" style="max-width:1080px; margin-top:16px">
+    <h3 class="dash-title">Retenção por país (exportação)</h3>
+    <div class="side-note" style="margin-bottom:12px">
+        Serviço vendido para fora do Brasil não tem PIS, COFINS, ISS, ICMS e IPI. Nos países
+        com retenção na fonte, o % cadastrado aqui é somado ao preço (o cliente desconta a
+        retenção no pagamento e a Howden recebe o valor líquido). Em branco ou 0 = sem retenção.
+        Vale para as propostas em que o país for escolhido a partir de agora.
+    </div>
+    <div class="form3">
+        @foreach (var pais in PaisesRetencao())
+        {
+            <label>@pais (%)
+                <input class="cell num" placeholder="0" value="@V($"retencao.{pais}", "")" @onchange='e => Set($"retencao.{pais}", e)' />
+            </label>
+        }
+    </div>
+    <div style="display:flex; gap:8px; align-items:center; margin-top:10px">
+        <select class="cell" style="max-width:260px" @bind="_novoPais">
+            <option value="">+ adicionar país…</option>
+            @foreach (var (pais, _) in Servicos.PaisesDestino.Where(x => x.Pais != "Brasil" && !PaisesRetencao().Contains(x.Pais)))
+            {
+                <option value="@pais">@pais</option>
+            }
+        </select>
+        <button class="btn-ghost" disabled="@string.IsNullOrEmpty(_novoPais)" @onclick="AdicionarPais">Adicionar</button>
+    </div>
+</div>
+
+<div class="panel" style="max-width:1080px; margin-top:16px">
     <h3 class="dash-title">Modelos de e-mail</h3>
     <div class="side-note" style="margin-bottom:12px">
         Variáveis que são trocadas na hora do envio: <code>{numero}</code> <code>{rev}</code>
@@ -145,6 +173,21 @@
 
     private string V(string chave, string padrao) =>
         _cfg.TryGetValue(chave, out var v) && !string.IsNullOrWhiteSpace(v) ? v : padrao;
+
+    private string _novoPais = "";
+    private readonly List<string> _paisesExtras = new();
+
+    /// <summary>Colômbia e Guatemala sempre aparecem; os demais, se já tiverem % cadastrado ou forem adicionados agora.</summary>
+    private List<string> PaisesRetencao() => Servicos.PaisesRetencaoPadrao
+        .Concat(_cfg.Keys.Where(k => k.StartsWith("retencao.")).Select(k => k["retencao.".Length..]))
+        .Concat(_paisesExtras)
+        .Distinct().ToList();
+
+    private void AdicionarPais()
+    {
+        if (!string.IsNullOrEmpty(_novoPais) && !_paisesExtras.Contains(_novoPais)) _paisesExtras.Add(_novoPais);
+        _novoPais = "";
+    }
 
     private void Set(string chave, ChangeEventArgs e)
     {

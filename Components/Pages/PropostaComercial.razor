@@ -134,7 +134,7 @@
             @if (!Internacional)
             {
                 <td style="width:30%"><span class="doc-navy">ESTADO</span><br />
-                    <select class="de" @bind="P.Estado">
+                    <select class="de" @bind="P.Estado" @bind:after="AplicarDestino">
                         @foreach (var o in Servicos.Estados) { <option value="@o">@o</option> }
                     </select></td>
             }

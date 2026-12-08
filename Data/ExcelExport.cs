@@ -295,6 +295,7 @@ public static class ExcelExport
         Etapa("PIS", $"{par.PisPct}%", c.Pis);
         Etapa("COFINS", $"{par.CofinsPct}%", c.Cofins);
         Etapa("ISS", $"{par.IssPct}%", c.Iss);
+        if (c.Retencao > 0.005) Etapa($"Retenção ({par.RetencaoPais})", $"{par.RetencaoPct}%", c.Retencao);
         Etapa("VALOR COM IMPOSTOS", $"fator {c.FatorComImpostos:0.0000}", c.ComImpostos);
         LinhaTotal(ws, r - 1, 1, 3);
         r++;

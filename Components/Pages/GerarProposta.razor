@@ -39,7 +39,7 @@
                     </datalist>
                 </label>
                 <label>Estado
-                    <select class="cell" @bind="P.Estado">
+                    <select class="cell" @bind="P.Estado" @bind:after="AplicarDestino">
                         @foreach (var o in Servicos.Estados) { <option value="@o">@o</option> }
                     </select>
                 </label>
@@ -178,7 +178,7 @@
                     </select>
                 </label>
                 <label>Destino
-                    <select class="cell" @bind="P.Destino">
+                    <select class="cell" @bind="P.Destino" @bind:after="AplicarDestino">
                         @foreach (var o in Servicos.Destinos) { <option value="@o">@o</option> }
                     </select>
                 </label>
@@ -329,7 +329,21 @@
                 <label>ISS (%)
                     <input class="cell num" @bind="R.Params.IssPct" />
                 </label>
+                @if (!string.IsNullOrEmpty(R.Params.RetencaoPais))
+                {
+                    <label>Retenção — @R.Params.RetencaoPais (%)
+                        <input class="cell num" @bind="R.Params.RetencaoPct" />
+                    </label>
+                }
             </div>
+            @if (!string.IsNullOrEmpty(R.Params.RetencaoPais))
+            {
+                <div class="side-note" style="margin-top:8px">
+                    Exportação (@R.Params.RetencaoPais): PIS, COFINS, ISS, ICMS e IPI não se aplicam.
+                    A retenção vem do cadastro por país (E-mails e Padrões) e é somada ao preço,
+                    para a Howden receber o valor líquido.
+                </div>
+            }
             <div class="side-note" style="margin-top:12px">
                 O preço é montado a partir da margem alvo: custo + risco, dividido por
                 (1 − provisões − margem), e depois acrescido de PIS, COFINS e ISS.
@@ -503,6 +517,10 @@
                     <tr><td>+ Provisões (negociação + PM/SACH + garantia + portal) <span class="muted">D47:D50</span></td><td class="right">—</td><td class="right nowrap">@Pricing.Moeda(Calc.MargemNegociacao + Calc.PmSach + Calc.GarantiaProjeto + Calc.Portal)</td></tr>
                     <tr><td><strong>= VENDA LÍQUIDA (sem impostos)</strong> <span class="muted">E52</span></td><td class="right">—</td><td class="right nowrap"><strong>@Pricing.Moeda(Calc.VendaLiquida)</strong></td></tr>
                     <tr><td>+ PIS + COFINS + ISS</td><td class="right">—</td><td class="right nowrap">@Pricing.Moeda(Calc.Pis + Calc.Cofins + Calc.Iss)</td></tr>
+                    @if (Calc.Retencao > 0.005)
+                    {
+                        <tr><td>+ Retenção @R.Params.RetencaoPais (@R.Params.RetencaoPct%)</td><td class="right">—</td><td class="right nowrap">@Pricing.Moeda(Calc.Retencao)</td></tr>
+                    }
                     <tr><td><strong>= PREÇO DE VENDA (com impostos)</strong></td><td class="right">fator @Calc.FatorComImpostos.ToString("0.0000")</td><td class="right nowrap"><strong>@Pricing.Moeda(Calc.ComImpostos)</strong></td></tr>
                 </tbody>
             </table>

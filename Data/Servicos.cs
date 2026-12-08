@@ -171,6 +171,7 @@ public static class Servicos
         ("Argentina", "USD"), ("Bolívia", "USD"), ("Chile", "CLP"), ("Colômbia", "USD"),
         ("Equador", "USD"), ("Paraguai", "USD"), ("Peru", "USD"), ("Uruguai", "USD"),
         ("Venezuela", "USD"), ("México", "USD"), ("Estados Unidos", "USD"), ("Canadá", "USD"),
+        ("Guatemala", "USD"), ("Panamá", "USD"), ("Costa Rica", "USD"), ("República Dominicana", "USD"),
         ("Alemanha", "EUR"), ("Espanha", "EUR"), ("França", "EUR"), ("Itália", "EUR"),
         ("Portugal", "EUR"), ("Holanda", "EUR"), ("Bélgica", "EUR"),
         ("África do Sul", "USD"), ("Angola", "USD"), ("Moçambique", "USD"),
@@ -189,6 +190,58 @@ public static class Servicos
         foreach (var (nome, moeda) in PaisesDestino)
             if (Simplificar(nome) == alvo) return moeda;
         return null;
+    }
+
+    /// <summary>Nome do país como está na lista (null quando o texto não é um país conhecido).</summary>
+    public static string? PaisConhecido(string? texto)
+    {
+        var alvo = Simplificar(texto);
+        if (alvo.Length == 0) return null;
+        foreach (var (nome, _) in PaisesDestino)
+            if (Simplificar(nome) == alvo) return nome;
+        return null;
+    }
+
+    /// <summary>
+    /// País de destino quando uma BU do Brasil vende o serviço para fora
+    /// (exportação): o país digitado em Cidade/País, ou "Exportação" quando o
+    /// estado/destino marca exportação sem um país conhecido. Null = venda no
+    /// Brasil, ou BU do Chile/Peru (venda local, com as regras dela).
+    /// </summary>
+    public static string? PaisExportacao(Proposta p)
+    {
+        if (PaisDaBu(p.Bu) != "Brasil") return null;
+        var pais = PaisConhecido(p.Cidade);
+        if (pais is not null) return pais == "Brasil" ? null : pais;
+        return p.Estado == "Exportação" || p.Destino == "Exportação" ? "Exportação" : null;
+    }
+
+    /// <summary>Frase da retenção na proposta, no idioma dela.</summary>
+    public static string TextoRetencao(PricingParams par, string idioma)
+    {
+        var pct = Pricing.Num(par.RetencaoPct).ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) + "%";
+        var pais = par.RetencaoPais;
+        return idioma switch
+        {
+            "English" => $"The prices include the {pct} withholding tax of {pais}, deducted by the CUSTOMER at payment;",
+            "Español" => $"Los precios incluyen la retención en la fuente de {pct} de {pais}, descontada por el CONTRATANTE en el pago;",
+            _ => $"Os preços incluem a retenção na fonte de {pct} ({pais}), descontada pelo CONTRATANTE no pagamento;",
+        };
+    }
+
+    /// <summary>Países que já vêm na tela de cadastro de retenção.</summary>
+    public static readonly string[] PaisesRetencaoPadrao = { "Colômbia", "Guatemala" };
+
+    /// <summary>Retenção (%) cadastrada para o país (chave "retencao.&lt;país&gt;"); "0" se não houver.</summary>
+    public static string RetencaoDoPais(IReadOnlyDictionary<string, string>? cfg, string? pais)
+    {
+        if (cfg is null || string.IsNullOrWhiteSpace(pais)) return "0";
+        var alvo = Simplificar(pais);
+        foreach (var (k, v) in cfg)
+            if (k.StartsWith("retencao.", StringComparison.Ordinal) && Simplificar(k["retencao.".Length..]) == alvo
+                && Pricing.Num(v) > 0)
+                return v;
+        return "0";
     }
 
     private static string Simplificar(string? texto)
@@ -765,6 +818,17 @@ public static class Servicos
         Ger("ger.adicional-noturno", "(*) Acréscimo - adicional noturno (22h00min às 05h00min) de 50% sobre os preços informados acima;");
         if (!semImpostos)
             Ger("ger.iss", "Imposto: ISS incluso — \"ISS recolhido no município do prestador conforme lei 3667/2003.\";");
+        if (PaisExportacao(p) is not null)
+        {
+            Ger("ger.exportacao", idioma switch
+            {
+                "English" => "Export of services: PIS, COFINS, ISS, ICMS and IPI do not apply;",
+                "Español" => "Exportación de servicios: no inciden PIS, COFINS, ISS, ICMS e IPI;",
+                _ => "Exportação de serviços: não incidem PIS, COFINS, ISS, ICMS e IPI;",
+            });
+            if (apresentado.Calculo.Retencao > 0.005)
+                Ger("ger.retencao", TextoRetencao(par, idioma));
+        }
         Ger("ger.medicao", "O valor total será apurado após o término dos serviços e conforme medição realizada;");
         Ger("ger.valor-minimo", "O valor mínimo é o correspondente a 01 (um) dia normal de trabalho, ou seja, 08 horas;");
         Ger("ger.carga-horaria", "Carga horária máxima por dia de 08 horas; casos especiais serão cobradas horas adicionais (50% semana, 100% Sábado, Domingos e Feriados);");
@@ -1051,6 +1115,12 @@ public static class Servicos
 </table>")}
 
 {totalTabela}
+
+{(!semImp || doc.Calculo.Retencao <= 0.005 ? "" : $@"
+<table style='width:100%;border-collapse:collapse;margin-top:16px;font-size:8.5pt'>
+<tr><td style='{bd};color:{corpo}'>{(p.Idioma == "English" ? "NET VALUE (WITHOUT WITHHOLDING)" : p.Idioma == "Español" ? "VALOR NETO (SIN RETENCIÓN)" : "VALOR LÍQUIDO (SEM RETENÇÃO)")}</td><td style='{bd};text-align:right;color:{corpo}'>{M(resumo.SemImpostos)}</td></tr>
+<tr><td style='{bd};color:{navy};font-weight:bold'>{(p.Idioma == "English" ? "VALUE WITH WITHHOLDING" : p.Idioma == "Español" ? "VALOR CON RETENCIÓN" : "VALOR COM RETENÇÃO")} <span style='font-size:7.5pt;font-weight:normal;color:{sec}'>({System.Net.WebUtility.HtmlEncode(PaisExportacao(p) ?? "")} {(doc.Calculo.ComImpostos > 0 ? doc.Calculo.Retencao / doc.Calculo.ComImpostos * 100 : 0).ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))}%)</span></td><td style='{bd};text-align:right;color:{navy};font-weight:bold'>{M(doc.Total)}</td></tr>
+</table>")}
 
 {(semImp ? "" : $@"
 <table style='width:100%;border-collapse:collapse;margin-top:16px;font-size:8.5pt'>
