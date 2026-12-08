@@ -820,14 +820,16 @@ public static class Servicos
             Ger("ger.iss", "Imposto: ISS incluso — \"ISS recolhido no município do prestador conforme lei 3667/2003.\";");
         if (PaisExportacao(p) is not null)
         {
-            Ger("ger.exportacao", idioma switch
-            {
-                "English" => "Export of services: PIS, COFINS, ISS, ICMS and IPI do not apply;",
-                "Español" => "Exportación de servicios: no inciden PIS, COFINS, ISS, ICMS e IPI;",
-                _ => "Exportação de serviços: não incidem PIS, COFINS, ISS, ICMS e IPI;",
-            });
+            // país com retenção cadastrada: a linha da retenção; sem retenção: impostos não inclusos
             if (apresentado.Calculo.Retencao > 0.005)
                 Ger("ger.retencao", TextoRetencao(par, idioma));
+            else
+                Ger("ger.sem-impostos", idioma switch
+                {
+                    "English" => "The quoted prices do not include any kind of tax or withholding;",
+                    "Español" => "Los precios cotizados no incluyen ningún tipo de impuesto o retención;",
+                    _ => "Os preços cotados não incluem nenhum tipo de imposto ou retenção;",
+                });
         }
         Ger("ger.medicao", "O valor total será apurado após o término dos serviços e conforme medição realizada;");
         Ger("ger.valor-minimo", "O valor mínimo é o correspondente a 01 (um) dia normal de trabalho, ou seja, 08 horas;");
