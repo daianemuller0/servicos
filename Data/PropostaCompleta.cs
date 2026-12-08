@@ -873,6 +873,9 @@ internal sealed class PreenchimentoCompleto
             // país com retenção cadastrada (Colômbia, Guatemala…): só a linha da retenção
             if (pis is not null && _a.Calculo.Retencao > 0.005)
                 Escrever(pis, Servicos.TextoRetencao(_d.Params, _p.Idioma));
+            // exportação sem retenção cadastrada para o país
+            else if (pis is not null && Servicos.PaisExportacao(_p) is not null)
+                Escrever(pis, T3("Impostos ou retenções não inclusos.", "Taxes or withholdings not included.", "Impuestos o retenciones no incluidos."));
             else if (pis is not null) Escrever(pis, T3(
                 $"Os preços cotados não incluem nenhum tipo de imposto ou retenção; são os valores líquidos a serem pagos à {empresa}.",
                 $"The quoted prices do not include any kind of tax or withholding; they are the net amounts to be paid to {empresa}.",

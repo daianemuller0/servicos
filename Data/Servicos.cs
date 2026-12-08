@@ -826,9 +826,9 @@ public static class Servicos
             else
                 Ger("ger.sem-impostos", idioma switch
                 {
-                    "English" => "The quoted prices do not include any kind of tax or withholding;",
-                    "Español" => "Los precios cotizados no incluyen ningún tipo de impuesto o retención;",
-                    _ => "Os preços cotados não incluem nenhum tipo de imposto ou retenção;",
+                    "English" => "Taxes or withholdings not included.",
+                    "Español" => "Impuestos o retenciones no incluidos.",
+                    _ => "Impostos ou retenções não inclusos.",
                 });
         }
         Ger("ger.medicao", "O valor total será apurado após o término dos serviços e conforme medição realizada;");
