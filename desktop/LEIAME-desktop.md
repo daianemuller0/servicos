@@ -25,6 +25,16 @@ HowdenServicos.exe (o app)
  └─ 100% splash fecha, janela na frente
 ```
 
+## Navegador ou janela
+
+Por padrão o sistema abre no **navegador padrão** da máquina (Edge/Chrome),
+em `http://127.0.0.1:5081`. O servidor continua rodando com um **ícone perto
+do relógio**: duplo clique reabre no navegador; botão direito → **Sair do SV**
+encerra. Abrir o SV.exe de novo com ele já rodando só abre outra aba.
+
+Para voltar à janela própria (WebView2), troque em `appsettings.Desktop.json`:
+`"Desktop": { "AbrirEm": "Janela" }`.
+
 ## Atualização dinâmica
 
 - A pasta `app\<versão>\` na rede é **imutável**: publicar cria uma pasta
