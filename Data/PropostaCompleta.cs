@@ -40,7 +40,8 @@ public static class PropostaCompleta
     /// <param name="ContatoDoRepresentante">o "Contato" do cadastro do representante, pelo nome</param>
     public sealed record Dados(
         Proposta P, PricingParams Params, Pricing.Documento Base, Pricing.Documento Apresentado,
-        BillingInfo? Faturamento, Func<string, string?> ContatoDoRepresentante, string? Bancario = null);
+        BillingInfo? Faturamento, Func<string, string?> ContatoDoRepresentante, string? Bancario = null,
+        IReadOnlyList<Servicos.NotaProposta>? Notas = null);  // as notas da tela (com tic), já no idioma
 
     /// <summary>"Proposta-HSAXXX.AFM.000123-rev0.docx" (Quote / Propuesta no inglês e no espanhol).</summary>
     public static string NomeDoArquivo(Proposta p, string extensao)
@@ -1212,31 +1213,56 @@ internal sealed class PreenchimentoCompleto
     }
 
     /// <summary>
-    /// "Exclusos do Fornecimento da Howden" (lista do modelo). Sai o que a
-    /// proposta já cobra: hospedagem, alimentação e transporte quando estão
-    /// nas despesas; trabalho noturno quando há diária de 2º turno/noite.
+    /// INCLUSO NO FORNECIMENTO DA HOWDEN / EXCLUSOS DO FORNECIMENTO DA HOWDEN /
+    /// Notas Gerais: as notas da tela da proposta (as do programa e as
+    /// acrescentadas ao padrão, só as com tic), no lugar da lista de exclusos
+    /// do modelo — com o título e o marcador do modelo.
     /// </summary>
     private void Exclusos()
     {
         var titulo = Paragrafos().FirstOrDefault(p => Textos.Simples(Texto(p)).StartsWith("exclusos do fornecimento da howden"));
         if (titulo is null) return;
-
         var itens = _corpo.ChildElements.SkipWhile(e => e != titulo).Skip(1)
             .TakeWhile(e => e is Paragraph p && Texto(p).Trim().Length > 0).OfType<Paragraph>().ToList();
+        if (itens.Count == 0) return;
 
-        var desp = _d.Base.Despesas.Where(d => d.Custo > 0.004).Select(d => Textos.Simples(d.Despesa)).ToList();
-        bool Tem(params string[] chaves) => desp.Any(n => chaves.Any(n.Contains));
-        var noturno = _a.MO.Any(l => Textos.Simples(l.Servico + " " + l.Obs) is var x &&
-                                     (x.Contains("noite") || x.Contains("noturn") || x.Contains("2o. turno")));
+        // sem as notas da tela (chamada antiga): a lista do modelo fica
+        if (_d.Notas is null) return;
 
-        var sair = new List<string>();
-        if (Tem("hospedagem", "hotel")) sair.Add("hospedagem");
-        if (Tem("refei", "alimenta", "almoco", "jantar")) sair.Add("alimentacao");
-        if (Tem("passagem", "taxi", "carro", "locacao", "combust", "pedagio", "transporte")) sair.Add("transporte");
-        if (noturno) sair.Add("trabalho em periodo noturno");
-        foreach (var p in itens.Where(p => sair.Any(Textos.Simples(Texto(p)).StartsWith)))
-            p.Remove();
+        var molde = (Paragraph)itens[0].CloneNode(true);
+        var moldeTitulo = (Paragraph)titulo.CloneNode(true);
+        var (tInc, tExc, tGer) = Traducoes.TitulosNotas(_p.Idioma, DeFora);
+        OpenXmlElement depois = titulo;
+        void Por(OpenXmlElement e) { depois.InsertAfterSelf(e); depois = e; }
+
+        var primeiro = true;
+        foreach (var (secao, nome) in new[] { ("incluso", tInc), ("excluso", tExc), ("gerais", tGer) })
+        {
+            var notas = _d.Notas.Where(n => n.Secao == secao).Select(n => SemHtml(n.Texto)).Where(t => t.Length > 0).ToList();
+            if (notas.Count == 0) continue;
+            var t = (Paragraph)moldeTitulo.CloneNode(true);
+            Escrever(t, nome);
+            if (!primeiro)
+            {
+                t.ParagraphProperties ??= new ParagraphProperties();
+                t.ParagraphProperties.SpacingBetweenLines = new SpacingBetweenLines { Before = "200" };
+            }
+            Por(t);
+            primeiro = false;
+            foreach (var n in notas)
+            {
+                var item = (Paragraph)molde.CloneNode(true);
+                Escrever(item, n);
+                Por(item);
+            }
+        }
+        foreach (var p in itens) p.Remove();
+        titulo.Remove();
     }
+
+    /// <summary>O texto da nota sem as marcas de HTML da tela (&lt;b&gt;...).</summary>
+    private static string SemHtml(string html) =>
+        System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(html ?? "", "<[^>]+>", "")).Trim();
 
     private Run Rt(string texto, bool negrito = false, bool italico = false, bool realce = false)
     {

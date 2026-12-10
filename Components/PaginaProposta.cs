@@ -221,7 +221,8 @@ public abstract class PaginaProposta : ComponentBase, IDisposable
         {
             var reps = representantes.ToList();
             var dados = new PropostaCompleta.Dados(R.Proposta, R.Params, R.Documento(), apresentado, faturamento,
-                nome => reps.FirstOrDefault(x => x.Nome == nome)?.Contato, Bancario());
+                nome => reps.FirstOrDefault(x => x.Nome == nome)?.Contato, Bancario(),
+                Data.Servicos.NotasSelecionadas(R.Proposta, R.ItensMO, R.ItensDespesa, R.Params, apresentado, Cfg));
             var bytes = pdf ? await Task.Run(() => PropostaCompleta.GerarPdf(dados)) : PropostaCompleta.Gerar(dados);
             await JS.InvokeVoidAsync("appDownload", PropostaCompleta.NomeDoArquivo(R.Proposta, pdf ? "pdf" : "docx"),
                 pdf ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -282,6 +283,47 @@ public abstract class PaginaProposta : ComponentBase, IDisposable
         else
             Cfg["notas.padrao.desmarcadas"] = R.Proposta.NotasDesmarcadas;
         MsgNotas = "Padrão salvo ✓ — propostas novas já nascem com esta seleção.";
+    }
+
+    // ================= itens novos no padrão das notas =================
+
+    private readonly Dictionary<string, string> _novaNota = new();
+
+    protected string NovaNota(string secao) => _novaNota.TryGetValue(secao, out var v) ? v : "";
+
+    protected void NovaNotaDigitada(string secao, string? texto) => _novaNota[secao] = texto ?? "";
+
+    /// <summary>
+    /// Acrescenta um item ao padrão do tópico (Incluso / Exclusos / Notas
+    /// Gerais): fica salvo na configuração e aparece, com tic, em todas as propostas.
+    /// </summary>
+    protected void AdicionarNotaAoPadrao(string secao)
+    {
+        var texto = (NovaNota(secao) ?? "").Trim();
+        if (texto.Length == 0) return;
+        if (!texto.EndsWith(';') && !texto.EndsWith('.')) texto += ";";
+        var extras = Data.Servicos.NotasExtras(Config.All());   // lê de novo: outra pessoa pode ter salvo
+        if (!extras.Any(e => e.Secao == secao && Textos.Igual(e.Texto, texto)))
+            extras.Add(new($"extra.{Guid.NewGuid():N}"[..14], secao, texto));
+        GravarNotasExtras(extras);
+        _novaNota[secao] = "";
+        MsgNotas = $"“{texto}” adicionado ao padrão — já aparece para todos.";
+    }
+
+    /// <summary>Tira do padrão um item que foi acrescentado (os do programa só se desmarcam).</summary>
+    protected void RemoverNotaDoPadrao(string chave)
+    {
+        var extras = Data.Servicos.NotasExtras(Config.All());
+        extras.RemoveAll(e => e.Chave == chave);
+        GravarNotasExtras(extras);
+        MsgNotas = "Item tirado do padrão.";
+    }
+
+    private void GravarNotasExtras(List<Data.Servicos.NotaExtra> extras)
+    {
+        var json = Data.Servicos.GravarNotasExtras(extras);
+        Config.Set(Data.Servicos.ChaveNotasExtras, json);
+        Cfg[Data.Servicos.ChaveNotasExtras] = json;
     }
 
     // ================= ferramentas de preço =================

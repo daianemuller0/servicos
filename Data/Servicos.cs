@@ -665,6 +665,39 @@ public static class Servicos
     /// sáb/dom e 2º turno. Cada nota tem chave estável para o tic de seleção.
     /// </summary>
     public static List<NotaProposta> NotasDaProposta(Proposta p, List<ItemMO> itensMO, List<ItemDespesa> itensDespesa,
+        PricingParams par, Pricing.Documento apresentado, IReadOnlyDictionary<string, string>? cfg = null)
+    {
+        var notas = NotasFixas(p, itensMO, itensDespesa, par, apresentado);
+        // os itens que a equipe acrescentou ao padrão de cada tópico (no fim do tópico)
+        foreach (var e in NotasExtras(cfg))
+            notas.Add(new(e.Chave, e.Secao, System.Net.WebUtility.HtmlEncode(e.Texto)));
+        return notas;
+    }
+
+    /// <summary>Configuração com os itens acrescentados ao padrão das notas (JSON de <see cref="NotaExtra"/>).</summary>
+    public const string ChaveNotasExtras = "notas.extras";
+
+    /// <summary>Item acrescentado ao padrão de um tópico das notas ("incluso", "excluso" ou "gerais").</summary>
+    public sealed record NotaExtra(string Chave, string Secao, string Texto);
+
+    public static List<NotaExtra> NotasExtras(IReadOnlyDictionary<string, string>? cfg)
+    {
+        if (cfg is null || !cfg.TryGetValue(ChaveNotasExtras, out var json) || string.IsNullOrWhiteSpace(json)) return new();
+        try { return System.Text.Json.JsonSerializer.Deserialize<List<NotaExtra>>(json) ?? new(); }
+        catch { return new(); }
+    }
+
+    public static string GravarNotasExtras(List<NotaExtra> extras) => System.Text.Json.JsonSerializer.Serialize(extras);
+
+    /// <summary>As notas que saem no documento: as do programa e as acrescentadas, sem as desmarcadas no tic.</summary>
+    public static List<NotaProposta> NotasSelecionadas(Proposta p, List<ItemMO> itensMO, List<ItemDespesa> itensDespesa,
+        PricingParams par, Pricing.Documento apresentado, IReadOnlyDictionary<string, string>? cfg = null)
+    {
+        var fora = NotasDesmarcadas(p);
+        return NotasDaProposta(p, itensMO, itensDespesa, par, apresentado, cfg).Where(n => !fora.Contains(n.Chave)).ToList();
+    }
+
+    private static List<NotaProposta> NotasFixas(Proposta p, List<ItemMO> itensMO, List<ItemDespesa> itensDespesa,
         PricingParams par, Pricing.Documento apresentado)
     {
         var notas = new List<NotaProposta>();
@@ -864,11 +897,9 @@ public static class Servicos
     /// proposta. Seção que ficar vazia não sai (nem o título).
     /// </summary>
     public static string NotasHtml(Proposta p, List<ItemMO> itensMO, List<ItemDespesa> itensDespesa,
-        PricingParams par, Pricing.Documento apresentado)
+        PricingParams par, Pricing.Documento apresentado, IReadOnlyDictionary<string, string>? cfg = null)
     {
-        var fora = NotasDesmarcadas(p);
-        var notas = NotasDaProposta(p, itensMO, itensDespesa, par, apresentado)
-            .Where(n => !fora.Contains(n.Chave)).ToList();
+        var notas = NotasSelecionadas(p, itensMO, itensDespesa, par, apresentado, cfg);
         if (notas.Count == 0) return "";
 
         const string navy = "#141E32";

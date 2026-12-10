@@ -437,7 +437,7 @@
 
     @* ---------- notas (incluso / excluso / gerais) — tic escolhe o que sai ---------- *@
     @{
-        var todasNotas = Servicos.NotasDaProposta(P, R.ItensMO, R.ItensDespesa, R.Params, DocA);
+        var todasNotas = Servicos.NotasDaProposta(P, R.ItensMO, R.ItensDespesa, R.Params, DocA, Cfg);
         var notasFora = Servicos.NotasDesmarcadas(P);
     }
     @if (todasNotas.Count > 0)
@@ -470,10 +470,20 @@
                             <input type="checkbox" style="margin-top:2px; flex:none" checked="@marcada"
                                    @onchange="e => AlternarNota(nota.Chave, (bool)e.Value!)" />
                             <span>@((MarkupString)nota.Texto)</span>
+                            @if (nota.Chave.StartsWith("extra.", StringComparison.Ordinal))
+                            {
+                                <button type="button" class="btn-link no-print" style="margin-left:6px; flex:none" title="Tirar este item do padrão (para todos)"
+                                        @onclick="() => RemoverNotaDoPadrao(nota.Chave)" @onclick:preventDefault="true">✕</button>
+                            }
                         </label>
                     </li>
                 }
             </ul>
+            <div class="no-print" style="display:flex; gap:6px; margin:6px 0 0 22px">
+                <input class="de" style="flex:1; font-size:12px" placeholder="+ adicionar item a “@titulo” (fica salvo no padrão)"
+                       value="@NovaNota(secao)" @onchange="e => NovaNotaDigitada(secao, e.Value?.ToString())" />
+                <button class="btn-ghost" style="font-size:12px; padding:3px 10px" @onclick="() => AdicionarNotaAoPadrao(secao)">Adicionar</button>
+            </div>
         }
     }
 
@@ -603,7 +613,7 @@
 
 </div> @* /no-print *@
 
-<div class="proposal-doc">@((MarkupString)Servicos.DocBody(P, DocA, _logo, Fat, RepInfo(), Servicos.NotasHtml(P, R.ItensMO, R.ItensDespesa, R.Params, DocA), Bancario()))</div>
+<div class="proposal-doc">@((MarkupString)Servicos.DocBody(P, DocA, _logo, Fat, RepInfo(), Servicos.NotasHtml(P, R.ItensMO, R.ItensDespesa, R.Params, DocA, Cfg), Bancario()))</div>
 
 @code {
     [SupplyParameterFromQuery(Name = "id")] public string? PropostaId { get; set; }
@@ -787,7 +797,7 @@
             _erro = await BaixarPropostaCompleta(false, DocA, Fat, _reps);
             return;
         }
-        var html = Servicos.DocHtml(P, DocA, _logo, Fat, RepInfo(), Servicos.NotasHtml(P, R.ItensMO, R.ItensDespesa, R.Params, DocA), Bancario());
+        var html = Servicos.DocHtml(P, DocA, _logo, Fat, RepInfo(), Servicos.NotasHtml(P, R.ItensMO, R.ItensDespesa, R.Params, DocA, Cfg), Bancario());
         var b64 = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(html));
         var prefixo = P.Idioma switch { "English" => "Quote", "Español" => "Propuesta", _ => "Proposta" };
         var nome = $"{prefixo}-{(string.IsNullOrWhiteSpace(P.Numero) ? "rascunho" : P.Numero)}.doc";
