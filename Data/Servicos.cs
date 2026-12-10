@@ -775,10 +775,9 @@ public static class Servicos
         {
             var empresa = NomeCurtoBu(p.Bu);
             // horas de trabalho por diária (linha da diária normal do 1º turno)
-            var horasDia = itensMO
-                .Where(i => Pricing.Num(i.Mult) is > 0.99 and < 1.01 && Pricing.Num(i.QtdDiaria) > 0)
-                .Select(i => Pricing.Num(i.Horas))
-                .FirstOrDefault();
+            var umX = itensMO.Where(i => Pricing.Num(i.Mult) is > 0.99 and < 1.01 && Pricing.Num(i.QtdDiaria) > 0).ToList();
+            var horasDia = Pricing.Num((umX.FirstOrDefault(i => (i.Servico ?? "").TrimStart().ToUpperInvariant().StartsWith("DIARIAS NORMAIS"))
+                                        ?? umX.FirstOrDefault())?.Horas);
             if (horasDia <= 0) horasDia = 8;
             var horas = Pricing.Moeda0(horasDia);
 

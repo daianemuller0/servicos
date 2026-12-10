@@ -139,6 +139,18 @@ public static class Pricing
             || n.Contains("TRASLADO") || n.Contains("TRANSLADO") || n.Contains("UBER");
     }
 
+    /// <summary>
+    /// A linha da DIÁRIA NORMAL (1º turno), base das diárias adicionais e das
+    /// horas extras: entre as linhas com multiplicador 1, a "DIARIAS NORMAIS"
+    /// vem antes de qualquer outra (ex.: DIARIAS MOBILIZAÇÃO lançada acima dela).
+    /// </summary>
+    private static LinhaMO? LinhaNormal(IEnumerable<LinhaMO> mo)
+    {
+        var umX = mo.Where(l => l.Mult is > 0.99 and < 1.01 && l.QtdDiaria > 0).ToList();
+        return umX.FirstOrDefault(l => l.Servico.TrimStart().StartsWith("DIARIAS NORMAIS", StringComparison.OrdinalIgnoreCase))
+               ?? umX.FirstOrDefault();
+    }
+
     /// <summary>Linha de DIÁRIA da assessoria (normais, 2º turno, extras sáb/dom).</summary>
     private static bool EhLinhaDiaria(LinhaMO l) =>
         l.QtdDiaria > 0 && (l.Servico ?? "").TrimStart().ToUpperInvariant().StartsWith("DIARIAS");
@@ -514,7 +526,7 @@ public static class Pricing
         // Diária sem multiplicador lançado (ex.: DIARIAS MOBILIZAÇÃO) acompanha a
         // hora normal pela razão do CUSTO por hora: mesmo custo/hora da diária
         // normal = mesmo preço/hora. Só para o cálculo — a linha não vira "normal".
-        var refNormal = doc.MO.FirstOrDefault(l => l.Mult is > 0.99 and < 1.01 && l.QtdDiaria > 0);
+        var refNormal = LinhaNormal(doc.MO);
         double CustoHora(LinhaMO l) => l.QtdDiaria > 0 ? l.Custo / (l.QtdDiaria * Math.Max(l.Horas, 1)) : 0;
         var custoHoraRef = refNormal is null ? 0 : CustoHora(refNormal);
         double Peso(LinhaMO l) => l.Mult > 0 ? l.Mult
@@ -535,7 +547,7 @@ public static class Pricing
             // do valor travado (tolerância de R$ 1 contra travas antigas) — e como
             // TODAS as linhas saem da hora normal, os multiplicadores continuam
             // exatos sobre a diária cravada.
-            var normalRef = doc.MO.FirstOrDefault(l => l.Mult is > 0.99 and < 1.01 && l.QtdDiaria > 0);
+            var normalRef = LinhaNormal(doc.MO);
             if (diariaTravada > 0 && normalRef is not null)
             {
                 var horasNormal = Math.Max(normalRef.Horas, 1);
@@ -597,7 +609,7 @@ public static class Pricing
             double PesoDia(LinhaMO l) => Peso(l) > 0 ? Peso(l) : 1;
             var pesoHoras = diarias.Sum(l => PesoDia(l) * Math.Max(l.Horas, 1) * l.QtdDiaria);
             var porHora = pesoHoras > 0 ? despesaDoDia * diarias.Sum(l => l.QtdDiaria) / pesoHoras : 0;
-            var normal = diarias.FirstOrDefault(l => l.Mult is > 0.99 and < 1.01) ?? diarias.FirstOrDefault();
+            var normal = LinhaNormal(diarias) ?? diarias.FirstOrDefault();
             // "diária cheia" das diárias adicionais = diária normal mostrada + este desconto
             descontoDia = normal is null ? 0 : porHora * PesoDia(normal) * Math.Max(normal.Horas, 1);
             if (porHora > 0)
@@ -741,7 +753,7 @@ public static class Pricing
     /// <summary>Diária normal (1×, com impostos) como sai na proposta apresentada.</summary>
     public static double DiariaNormalApresentada(Documento apresentado)
     {
-        var normal = apresentado.MO.FirstOrDefault(l => l.Mult is > 0.99 and < 1.01 && l.QtdDiaria > 0);
+        var normal = LinhaNormal(apresentado.MO);
         if (normal is not null) return normal.ValorDiaria;
         var outra = apresentado.MO.FirstOrDefault(l => l.Mult > 0 && l.QtdDiaria > 0);
         if (outra is not null) return Math.Round(outra.ValorDiaria / outra.Mult, 2);
