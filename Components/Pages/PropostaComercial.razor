@@ -360,11 +360,21 @@
             <input type="checkbox" checked="@(R.Params.DiariaAdicionalComDeslocamento == "Sim")"
                    @onchange="@(e => R.Params.DiariaAdicionalComDeslocamento = e.Value is true ? "Sim" : "")" />
             Incluir <b>diária adicional com deslocamento</b> (diária + táxi + passagem aérea)
-            @if (DocA.DeslocamentoAdicional <= 0 && R.Params.DiariaAdicionalComDeslocamento == "Sim")
-            {
-                <span style="color:#b00020">— a proposta não tem táxi nem passagem aérea lançados</span>
-            }
         </label>
+        @if (R.Params.DiariaAdicionalComDeslocamento == "Sim")
+        {
+            <div class="no-print" style="font-size:12px; margin:0 0 6px 22px">
+                @if (DocA.DeslocamentoAdicional > 0)
+                {
+                    <span>= diária adicional @Cifrao @Pricing.Moeda(adicionais[0].Valor) + táxi e passagem aérea @Cifrao @Pricing.Moeda(DocA.DeslocamentoAdicional)
+                        (custo + @Pricing.Moeda0(Pricing.Num(R.Params.TaxaAdmPct))% de taxa adm.) = <b>@Cifrao @Pricing.Moeda(adicionais[0].Valor + DocA.DeslocamentoAdicional)</b></span>
+                }
+                else
+                {
+                    <span style="color:#b00020">Nenhum táxi ou passagem aérea com valor nas despesas do custo — lance a quantidade e o custo deles para a linha aparecer.</span>
+                }
+            </div>
+        }
         <table class="doc-tbl">
             <thead>
                 <tr><th>SERVIÇOS</th><th>OBS</th><th class="right" style="width:170px">VALOR</th></tr>

@@ -118,12 +118,14 @@ public static class Pricing
 
     /// <summary>
     /// Despesas "por dia de trabalho": a quantidade acompanha a soma das
-    /// diárias lançadas (hospedagem, carro, combustível e refeições).
+    /// diárias lançadas (hospedagem, carro, combustível, refeições, pedágios e
+    /// estacionamento) — é o que compõe a diária cheia.
     /// </summary>
     public static bool EhDespesaDiaria(string? nome)
     {
         var n = (nome ?? "").ToUpperInvariant();
-        return n.Contains("HOSPEDAGEM") || n.Contains("LOCA") || n.Contains("COMBUST") || n.Contains("REFEI");
+        return n.Contains("HOSPEDAGEM") || n.Contains("LOCA") || n.Contains("COMBUST") || n.Contains("REFEI")
+            || n.Contains("PEDÁGIO") || n.Contains("PEDAGIO") || n.Contains("ESTACIONAMENTO");
     }
 
     /// <summary>
@@ -133,7 +135,8 @@ public static class Pricing
     public static bool EhDeslocamento(string? nome)
     {
         var n = (nome ?? "").ToUpperInvariant();
-        return n.Contains("TAXI") || n.Contains("TÁXI") || n.Contains("PASSAGEM");
+        return n.Contains("TAXI") || n.Contains("TÁXI") || n.Contains("PASSAGE") || n.Contains("AÉRE") || n.Contains("AERE")
+            || n.Contains("TRASLADO") || n.Contains("TRANSLADO") || n.Contains("UBER");
     }
 
     /// <summary>Linha de DIÁRIA da assessoria (normais, 2º turno, extras sáb/dom).</summary>
@@ -764,7 +767,7 @@ public static class Pricing
         // Diária adicional = diárias normais + despesas que se repetem por dia.
         var diaria = mo.Where(l => l.Servico.StartsWith("DIARIAS NORMAIS", StringComparison.OrdinalIgnoreCase))
                        .Sum(l => l.ValorDiaria);
-        string[] porDia = { "HOSPEDAGEM", "LOCAÇÃO DE CARRO", "COMBUSTIVEL", "COMBUSTÍVEL", "REFEIÇÕES" };
+        string[] porDia = { "HOSPEDAGEM", "LOCAÇÃO DE CARRO", "COMBUSTIVEL", "COMBUSTÍVEL", "REFEIÇÕES", "PEDÁGIOS", "PEDAGIOS", "ESTACIONAMENTO" };
         diaria += desp.Where(d => porDia.Contains(d.Despesa.Trim().ToUpperInvariant()))
                       .Sum(d => d.ValorUnitario);
 
