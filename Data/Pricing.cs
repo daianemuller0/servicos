@@ -507,9 +507,18 @@ public static class Pricing
         // normal — e as derivadas acompanham exatamente pelo multiplicador.
         // As linhas sem multiplicador (equipamentos, terceiros…) mantêm o valor
         // distribuído por participação no custo.
-        var comMult = doc.MO.Where(l => l.Mult > 0 && l.QtdDiaria > 0).ToList();
-        var pesoW = comMult.Sum(l => l.Mult * Math.Max(l.Horas, 1) * l.QtdDiaria);
-        var livres = doc.MO.Where(l => !(l.Mult > 0 && l.QtdDiaria > 0)).Sum(l => l.ValorTotal);
+        // Diária sem multiplicador lançado (ex.: DIARIAS MOBILIZAÇÃO) acompanha a
+        // hora normal pela razão do CUSTO por hora: mesmo custo/hora da diária
+        // normal = mesmo preço/hora. Só para o cálculo — a linha não vira "normal".
+        var refNormal = doc.MO.FirstOrDefault(l => l.Mult is > 0.99 and < 1.01 && l.QtdDiaria > 0);
+        double CustoHora(LinhaMO l) => l.QtdDiaria > 0 ? l.Custo / (l.QtdDiaria * Math.Max(l.Horas, 1)) : 0;
+        var custoHoraRef = refNormal is null ? 0 : CustoHora(refNormal);
+        double Peso(LinhaMO l) => l.Mult > 0 ? l.Mult
+            : EhLinhaDiaria(l) && custoHoraRef > 0 && CustoHora(l) > 0 ? CustoHora(l) / custoHoraRef : 0;
+
+        var comMult = doc.MO.Where(l => Peso(l) > 0 && l.QtdDiaria > 0).ToList();
+        var pesoW = comMult.Sum(l => Peso(l) * Math.Max(l.Horas, 1) * l.QtdDiaria);
+        var livres = doc.MO.Where(l => !(Peso(l) > 0 && l.QtdDiaria > 0)).Sum(l => l.ValorTotal);
         var pool = alvoMO - livres;
 
         var mo = new List<LinhaMO>();
@@ -533,9 +542,9 @@ public static class Pricing
 
             foreach (var l in doc.MO)
             {
-                if (l.Mult > 0 && l.QtdDiaria > 0)
+                if (Peso(l) > 0 && l.QtdDiaria > 0)
                 {
-                    var diaria = Math.Round(l.Mult * horaNormal * Math.Max(l.Horas, 1), 2);
+                    var diaria = Math.Round(Peso(l) * horaNormal * Math.Max(l.Horas, 1), 2);
                     if (diariaTravada > 0 && l.Mult is > 0.99 and < 1.01 &&
                         Math.Abs(diaria - diariaTravada) <= 0.02)
                         diaria = diariaTravada;
@@ -575,14 +584,26 @@ public static class Pricing
         if (modo != "SemDespesas" && desp.Count > 0)
         {
             deslocamento = 0;   // táxi + passagem ficam na tabela de despesas
-            descontoDia = desp.Where(d => EhDespesaDiaria(d.Despesa)).Sum(d => d.ValorUnitario);
-            if (descontoDia > 0)
+            var despesaDoDia = desp.Where(d => EhDespesaDiaria(d.Despesa)).Sum(d => d.ValorUnitario);
+            var diarias = mo.Where(EhLinhaDiaria).ToList();
+            // Mesmo custo por hora = mesmo preço por hora: as despesas de todos os
+            // dias (despesa do dia × nº de diárias) saem das diárias pelas HORAS
+            // (× multiplicador), não um valor fixo por diária — senão a diária de
+            // 8 h perdia mais por hora que a de 12 h. O total descontado é o mesmo.
+            double PesoDia(LinhaMO l) => Peso(l) > 0 ? Peso(l) : 1;
+            var pesoHoras = diarias.Sum(l => PesoDia(l) * Math.Max(l.Horas, 1) * l.QtdDiaria);
+            var porHora = pesoHoras > 0 ? despesaDoDia * diarias.Sum(l => l.QtdDiaria) / pesoHoras : 0;
+            var normal = diarias.FirstOrDefault(l => l.Mult is > 0.99 and < 1.01) ?? diarias.FirstOrDefault();
+            // "diária cheia" das diárias adicionais = diária normal mostrada + este desconto
+            descontoDia = normal is null ? 0 : porHora * PesoDia(normal) * Math.Max(normal.Horas, 1);
+            if (porHora > 0)
             {
                 for (var i = 0; i < mo.Count; i++)
                 {
                     var l = mo[i];
                     if (!EhLinhaDiaria(l)) continue;
-                    var diaria = Math.Round(l.ValorDiaria - descontoDia, 2);
+                    var desconto = porHora * PesoDia(l) * Math.Max(l.Horas, 1);
+                    var diaria = Math.Round(l.ValorDiaria - desconto, 2);
                     if (diariaTravada > 0 && l.Mult is > 0.99 and < 1.01 &&
                         Math.Abs(diaria - diariaTravada) <= 1.0)
                         diaria = diariaTravada;

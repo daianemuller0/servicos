@@ -692,3 +692,15 @@ h1 { font-size: 24px; margin: 0 0 4px; color: var(--primary); letter-spacing: -.
 .jornada select, .jornada textarea { width: 100%; font-family: inherit; font-size: 12.5px; }
 .jornada textarea { resize: vertical; }
 .jornada-acoes { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* ---- largura das colunas ajustável (app.js) ---- */
+th.col-ajustavel { position: relative; }
+th.col-ajustavel > .col-alca {
+    position: absolute; top: 0; right: -3px; width: 7px; height: 100%;
+    cursor: col-resize; z-index: 2; user-select: none;
+}
+th.col-ajustavel > .col-alca:hover, body.col-arrastando th.col-ajustavel > .col-alca:hover {
+    background: rgba(255, 255, 255, .45);
+}
+body.col-arrastando, body.col-arrastando * { cursor: col-resize !important; user-select: none !important; }
+@media print { th.col-ajustavel > .col-alca { display: none; } }
