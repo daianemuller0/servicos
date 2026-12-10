@@ -200,6 +200,13 @@ public class PricingParams
     public string TaxaAdmPct { get; set; } = "40";
 
     /// <summary>
+    /// "Sim": as diárias adicionais ganham a linha "DIÁRIA ADICIONAL COM
+    /// DESLOCAMENTO" (diária cheia + táxi + passagem aérea, a custo + taxa adm.),
+    /// para o cliente que quiser uma diária a mais com nova viagem do técnico.
+    /// </summary>
+    public string DiariaAdicionalComDeslocamento { get; set; } = "";
+
+    /// <summary>
     /// Moeda da TABELA DE CUSTOS usada nesta proposta (a BU pode ter mais de
     /// uma: Chile em CLP ou USD; Peru em USD ou PEN). Venda na mesma moeda =
     /// sem conversão.

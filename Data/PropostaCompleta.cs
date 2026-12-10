@@ -115,18 +115,15 @@ internal sealed class PreenchimentoCompleto
         TirarPaginaDeConsulta();
         Revisoes();
         Introducao();
-        Precos();
+        PropostaTecnicaDeServicos();
         NotasComerciais();
+        NotasDoServico();
+        Exclusos();
+        Precos();
         Impostos();
         Pagamento();
-        Prazo();
-        TirarLocalDeEntrega();
         Validade();
         Faturamento();
-        AssessoriaNoCampo();
-        TirarParteTecnica();
-        InformacoesAdicionais();
-        PropostaTecnicaDeServicos();
         TermosNoFim();
         Indice();
         Traduzir();
@@ -614,24 +611,20 @@ internal sealed class PreenchimentoCompleto
     /// </summary>
     private void Precos()
     {
-        if (Titulo1("Proposta Comercial") is { } secao)
+        if (Titulo1("Proposta Comercial de Serviços") is { } secao)
             Escrever(secao, T3("Proposta Comercial de Serviços", "Commercial Proposal for Services", "Oferta Comercial de Servicios"));
 
         var titulo = Titulo2("Preço");
-        var tabelaAntiga = Tabelas().FirstOrDefault(t => Texto(t).StartsWith("Item", StringComparison.Ordinal) && Texto(t).Contains("Descrição"));
-        var nota = Achar("A descrição do produto deverá estar presente na Ordem de Compra");
         if (titulo is null) return;
         Escrever(titulo, T3("Preços", "Prices", "Precios"));
 
-        // a quebra de página depois da tabela sai: as Notas Importantes seguem logo abaixo
-        if (nota?.NextSibling() is Paragraph seguinte && Texto(seguinte).Trim().Length == 0)
-        {
-            foreach (var quebra in seguinte.Descendants<Break>().Where(b => b.Type?.Value == BreakValues.Page).ToList()) quebra.Remove();
-            foreach (var p in seguinte.Descendants<ParagraphProperties>()) p.RemoveAllChildren<PageBreakBefore>();
-        }
-        Achar("Preços conforme descrição da Proposta Técnica")?.Remove();
-        tabelaAntiga?.Remove();
-        nota?.Remove();
+        // o exemplo do modelo (data prevista, tabelas, resumo, opcionais e as
+        // notas (*) e (**)) sai até as NOTAS IMPORTANTES: a apresentação é montada aqui
+        var fim = _corpo.ChildElements.SkipWhile(e => e != titulo).Skip(1).FirstOrDefault(e =>
+            e is Table t && Texto(t).TrimStart().StartsWith("NOTAS IMPORTANTES", StringComparison.Ordinal) ||
+            e is Paragraph p && EhTitulo2(p) || e is SectionProperties);
+        if (fim is not null)
+            foreach (var e in Entre(titulo, fim)) e.Remove();
 
         OpenXmlElement depois = titulo;
         void Por(OpenXmlElement e) { depois.InsertAfterSelf(e); depois = e; }
@@ -876,10 +869,6 @@ internal sealed class PreenchimentoCompleto
     /// <summary>HCHL / HPU: as Notas Comerciais começam com as duas notas a mais da equipe de lá.</summary>
     private void NotasComerciais()
     {
-        // o título fica como no modelo de serviços: NOTAS IMPORTANTES
-        if (_corpo.Descendants<Paragraph>().FirstOrDefault(p => Texto(p).Trim() == "NOTAS COMERCIAIS:") is { } titulo)
-            Escrever(titulo, T3("NOTAS IMPORTANTES:", "IMPORTANT NOTES:", "NOTAS IMPORTANTES:"));
-
         if (!DeFora || _corpo.Descendants<Paragraph>().FirstOrDefault(p => Texto(p).Contains("Excluso de nosso fornecimento qualquer item", StringComparison.Ordinal)) is not { } primeira)
             return;
         foreach (var texto in new[]
@@ -905,12 +894,13 @@ internal sealed class PreenchimentoCompleto
     {
         var pis = Achar("PIS: 1,65%");
         var cofins = Achar("COFINS: 7,6%");
-        var iss = Achar("ISS: 2%");
+        var iss = Paragrafos().FirstOrDefault(p => Texto(p).TrimStart().StartsWith("ISS:", StringComparison.Ordinal));
+        // os códigos fiscais do modelo: fica só o do serviço desta proposta
+        var codigoAssessoria = Achar("Código fiscal: 17.01");
+        var codigoTreinamento = Achar("Código fiscal: 8.02");
         var apagar = new List<Paragraph?>
         {
-            Achar("ITATIBA:"), Achar("ICMS: (18% - SP)"), Achar("ICMS: (12% - MG"), Achar("ICMS: (7% - INDICAR"), Achar("VITORIA:"),
-            Achar("ICMS: (12% - INDICAR"), Achar("ICMS: (17% - ES)"), Achar("IPI: 0%"), Achar("IPI: 3,25%"), Achar("IPI: 9,75%"),
-            Achar("ISS: 5%"),
+            Achar("IMPOSTO ISS SERRA"), Achar("Código fiscal: 14.01"), Achar("Código fiscal: 7.01"),
         };
 
         if (_semImpostos)
@@ -926,7 +916,7 @@ internal sealed class PreenchimentoCompleto
                 $"Os preços cotados não incluem nenhum tipo de imposto ou retenção; são os valores líquidos a serem pagos à {empresa}.",
                 $"The quoted prices do not include any kind of tax or withholding; they are the net amounts to be paid to {empresa}.",
                 $"Los precios cotizados no incluyen ningún tipo de impuesto o retención; son los valores netos a pagar a {empresa}."));
-            apagar.AddRange(new[] { cofins, iss });
+            apagar.AddRange(new[] { cofins, iss, codigoAssessoria, codigoTreinamento });
             apagar.AddRange(new[]
             {
                 Achar("Fundamento Legal"),
@@ -947,17 +937,20 @@ internal sealed class PreenchimentoCompleto
                     Escrever(iss, T3($"ISS: {Pct(aIss)} incluso (recolhido no município do prestador, conforme lei 3667/2003);",
                                      $"ISS: {Pct(aIss)} included (paid in the service provider's municipality, according to law 3667/2003);",
                                      $"ISS: {Pct(aIss)} incluido (recaudado en el municipio del prestador, según la ley 3667/2003);"));
-                    // o código fiscal do serviço, como no modelo de serviços (sem marcador)
+                    // o código fiscal do serviço (o modelo traz os quatro)
                     var treinamento = (_p.EscopoServico ?? "").ToUpperInvariant().Contains("TREINAMENTO");
-                    var codigo = (Paragraph)iss.CloneNode(true);
-                    codigo.ParagraphProperties?.RemoveAllChildren<NumberingProperties>();
-                    codigo.ParagraphProperties?.RemoveAllChildren<Indentation>();
-                    Escrever(codigo, treinamento
-                        ? T3("Código fiscal: 8.02 Treinamento;", "Tax code: 8.02 Training;", "Código fiscal: 8.02 Capacitación;")
-                        : T3("Código fiscal: 17.01 Assessoria Técnica;", "Tax code: 17.01 Technical Assistance;", "Código fiscal: 17.01 Asesoría Técnica;"));
-                    iss.InsertAfterSelf(codigo);
+                    if (treinamento)
+                    {
+                        if (codigoTreinamento is not null) Escrever(codigoTreinamento, T3("Código fiscal: 8.02 Treinamento;", "Tax code: 8.02 Training;", "Código fiscal: 8.02 Capacitación;"));
+                        apagar.Add(codigoAssessoria);
+                    }
+                    else
+                    {
+                        if (codigoAssessoria is not null) Escrever(codigoAssessoria, T3("Código fiscal: 17.01 Assessoria Técnica;", "Tax code: 17.01 Technical Assistance;", "Código fiscal: 17.01 Asesoría Técnica;"));
+                        apagar.Add(codigoTreinamento);
+                    }
                 }
-                else apagar.Add(iss);
+                else apagar.AddRange(new[] { iss, codigoAssessoria, codigoTreinamento });
             }
         }
         foreach (var p in apagar) p?.Remove();
@@ -992,12 +985,10 @@ internal sealed class PreenchimentoCompleto
     /// </summary>
     private void Pagamento()
     {
-        var faixa = Achar("Propostas com valor < USD 75 mil");
-        var escolhida = Achar("100% – 30 ddl da retirada");
-        var fim = Ultimo("aprovação do data book");
-        if (escolhida is null || fim is null) return;
-        ApagarEntre(escolhida, fim);
-        faixa?.Remove();
+        // o modelo traz duas condições de exemplo: fica a primeira, com a desta proposta
+        var escolhida = Achar("100% com o pedido de compra");
+        if (escolhida is null) return;
+        Achar("60% com pedido de compra")?.Remove();
 
         var texto = Servicos.PagamentoNoIdioma(_p.CondicaoPagamento, _p.Idioma);
         var partes = texto.Replace("\r\n", "\n").Split('\n', '•')
@@ -1015,27 +1006,6 @@ internal sealed class PreenchimentoCompleto
         }
     }
 
-    private void Prazo()
-    {
-        if (Achar("Prazos conforme mencionado a cada item") is not { } p) return;
-        var dias = (_p.PrazoEntregaDias ?? "").Trim();
-        Escrever(p, dias.Length == 0
-            ? T3("A combinar.", "To be agreed.", "A convenir.")
-            : T3($"{dias} dias, com início após a confirmação do pedido e o esclarecimento de todos os dados técnicos e comerciais.",
-                 $"{dias} days, starting after confirmation of the order and clarification of all technical and commercial data.",
-                 $"{dias} días, contados a partir de la confirmación del pedido y de la aclaración de todos los datos técnicos y comerciales."));
-    }
-
-    /// <summary>Local de entrega (incoterms) é de equipamento: a seção sai inteira.</summary>
-    private void TirarLocalDeEntrega()
-    {
-        var titulo = Paragrafos().FirstOrDefault(p => Texto(p).Trim().StartsWith("Local de Entrega", StringComparison.Ordinal));
-        var fim = Achar("Equipamento fornecido desmontado");
-        if (titulo is null || fim is null) return;
-        ApagarEntre(titulo, fim);
-        titulo.Remove();
-    }
-
     private void Validade()
     {
         if (Achar("Esta proposta é válida por") is { } texto)
@@ -1051,10 +1021,22 @@ internal sealed class PreenchimentoCompleto
     private void Faturamento()
     {
         var fat = _d.Faturamento ?? Servicos.FaturamentoPadrao(_p.Bu);
-        var razao = Achar("Howden South America Ventiladores e Compressores");
-        var endereco = Achar("Av. Osvaldo Berto, 475");
-        var registro = Achar("CNPJ: 01.094.363");
-        var banco = Tabelas().FirstOrDefault(t => Texto(t).TrimStart().StartsWith("Banco:", StringComparison.Ordinal));
+        var titulo = Titulo2("Dados para Faturamento") ?? Titulo2("Dados Para Faturamento");
+        if (titulo is not null) Escrever(titulo, T3("Dados para Faturamento", "Billing Information", "Datos para Facturación"));
+        var depoisDoTitulo = _corpo.ChildElements.SkipWhile(e => e != titulo).ToList();
+        Paragraph? Depois(string trecho) => depoisDoTitulo.OfType<Paragraph>()
+            .FirstOrDefault(p => Texto(p).Contains(trecho, StringComparison.Ordinal));
+        var razao = Depois("Howden South America Ventiladores e Compressores");
+        var endereco = Depois("Av. Osvaldo Berto, 475");
+        var registro = Depois("CNPJ: 01.094.363");
+        var banco = depoisDoTitulo.OfType<Table>().FirstOrDefault(t => Texto(t).TrimStart().StartsWith("Banco:", StringComparison.Ordinal));
+
+        // o modelo traz os dois endereços da HSA (Itatiba e Serra): fica um, o da proposta
+        if (registro is not null && banco is not null)
+        {
+            var sobra = Entre(registro, banco).ToList();
+            foreach (var e in sobra.Take(Math.Max(0, sobra.Count - 1))) e.Remove();
+        }
 
         if (razao is not null) Escrever(razao, PropostaCompleta.PropostaWordOu(fat.Razao, Servicos.RazaoSocialBu(_p.Bu)));
         if (endereco is not null)
@@ -1068,7 +1050,7 @@ internal sealed class PreenchimentoCompleto
             else registro.Remove();
         }
         // título, empresa e endereço ficam na mesma página da conta bancária
-        foreach (var junto in new[] { Titulo2("Dados Para Faturamento"), razao, endereco, registro })
+        foreach (var junto in new[] { titulo, razao, endereco, registro })
             if (junto is not null && junto.Parent is not null)
             {
                 junto.ParagraphProperties ??= new ParagraphProperties();
@@ -1137,74 +1119,7 @@ internal sealed class PreenchimentoCompleto
         banco.Remove();
     }
 
-    // ================= assessoria técnica no campo (as diárias) =================
-
-    /// <summary>
-    /// A diária normal SEM impostos e SEM despesas, na moeda da proposta: a
-    /// parte da mão de obra no preço (antes de embutir despesas), tirados PIS,
-    /// COFINS e ISS — como o modelo pede ("sem impostos e sem despesas").
-    /// </summary>
-    private double DiariaSemImpostos()
-    {
-        var c = _d.Base.Calculo;
-        var bruta = Pricing.DiariaNormalApresentada(_d.Base);
-        if (bruta <= 0 || c.ComImpostos <= 0) return 0;
-        var liquida = bruta * c.VendaLiquida / c.ComImpostos;
-        var fx = Servicos.PrecisaConverter(_p, _d.Params)
-            ? Pricing.CambioEfetivo(Pricing.TaxaCambioNormalizada(_d.Params), Pricing.Num(_d.Params.SegurancaCambioPct)) : 1;
-        return Math.Round(liquida / fx, 2);
-    }
-
-    /// <summary>De onde o técnico sai, pela BU.</summary>
-    private string LocalDeSaida() => _p.Bu switch
-    {
-        "HSA-ES" => "Serra/ES",
-        "HCHL" => "Santiago (Chile)",
-        "HPU" => T3("Lima (Peru)", "Lima (Peru)", "Lima (Perú)"),
-        _ => "Itatiba/SP",
-    };
-
-    private void AssessoriaNoCampo()
-    {
-        var diaUtil = Achar("Preço por dia úteis das 08:00");
-        var fimDeSemana = Achar("Preço por dia (Sábado, Domingos e Feriados)");
-        var diaria = DiariaSemImpostos();
-        if (diaria > 0)
-        {
-            var sufixo = T3("sem impostos e sem despesas", "excluding taxes and expenses", "sin impuestos y sin gastos");
-            if (diaUtil is not null) Escrever(diaUtil, T3(
-                $"Preço por dia útil das 08:00 às 17:00: {Mx(diaria)} {sufixo}",
-                $"Price per working day from 8:00 a.m. to 5:00 p.m.: {Mx(diaria)} {sufixo}",
-                $"Precio por día hábil de 08:00 a 17:00: {Mx(diaria)} {sufixo}"));
-            if (fimDeSemana is not null) Escrever(fimDeSemana, T3(
-                $"Preço por dia (Sábados, Domingos e Feriados): {Mx(2 * diaria)} {sufixo}",
-                $"Price per day (Saturdays, Sundays and Holidays): {Mx(2 * diaria)} {sufixo}",
-                $"Precio por día (Sábados, Domingos y Feriados): {Mx(2 * diaria)} {sufixo}"));
-        }
-        else
-        {
-            diaUtil?.Remove();
-            fimDeSemana?.Remove();
-        }
-
-        var local = LocalDeSaida();
-        foreach (var p in Paragrafos().Where(p => Texto(p).Contains("Local de saída para execução dos serviços", StringComparison.Ordinal)))
-            Escrever(p, T3($"Local de saída para execução dos serviços: é sempre considerado nossa fábrica {local}.",
-                           $"Departure point for the services: always considered to be our factory in {local}.",
-                           $"Lugar de salida para la ejecución de los servicios: se considera siempre nuestra fábrica de {local}."));
-
-        var adm = Pricing.Moeda0(Pricing.Num(_d.Params.TaxaAdmPct));
-        if (Achar("Todas as despesas de viagem (passagem aérea") is { } despesas)
-            Escrever(despesas, T3(
-                $"Todas as despesas de viagem (passagem aérea, hotel, transporte, táxi, alimentação, certificações, exames de saúde especiais e outros) estão EXCLUÍDAS nos preços acima indicados. Se o comprador solicitar que as despesas sejam por conta da Howden, as despesas serão acrescidas de taxa administrativa ({adm}%) somadas no valor computado. Em caso de contratação das despesas pela empresa contratante, essa deverá seguir a política de viagens e estadias seguindo o padrão adotado pela Howden;",
-                $"All travel expenses (airfare, hotel, transport, taxi, meals, certifications, special medical exams and others) are EXCLUDED from the prices above. If the buyer requests that the expenses be borne by Howden, an administrative fee ({adm}%) will be added to the amount computed. If the expenses are contracted by the contracting company, it shall follow the travel and accommodation policy according to the standard adopted by Howden;",
-                $"Todos los gastos de viaje (pasaje aéreo, hotel, transporte, taxi, alimentación, certificaciones, exámenes de salud especiales y otros) están EXCLUIDOS de los precios arriba indicados. Si el comprador solicita que los gastos sean por cuenta de Howden, se agregará una tasa administrativa ({adm}%) al valor computado. En caso de contratación de los gastos por la empresa contratante, esta deberá seguir la política de viajes y estadías según el estándar adoptado por Howden;"));
-
-        // ISS é do Brasil
-        if (DeFora) Achar("Imposto: ISS a ser incluído")?.Remove();
-    }
-
-    // ================= escopo: só a assessoria =================
+    // ================= títulos =================
 
     private Paragraph? Titulo1(string texto) => Paragrafos().FirstOrDefault(p =>
         Texto(p).Trim() == texto &&
@@ -1214,51 +1129,8 @@ internal sealed class PreenchimentoCompleto
         Texto(p).Trim().StartsWith(inicio, StringComparison.Ordinal) &&
         (p.ParagraphProperties?.ParagraphStyleId?.Val?.Value ?? "").Contains("TTULO2", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>O número da seção, num parágrafo próprio logo acima do título ("2", "3"...).</summary>
-    private static Paragraph? NumeroDe(Paragraph titulo) =>
-        titulo.PreviousSibling<Paragraph>() is { } p && Texto(p).Trim() is { Length: > 0 } t && t.All(char.IsDigit) ? p : null;
-
-    /// <summary>
-    /// A Proposta Técnica (dados de ventilador, curvas, construção, ruído) sai
-    /// inteira; do Escopo de Fornecimento saem limite de bateria, condições de
-    /// processo, itens inclusos, documentação, itens opcionais, exclusos e o
-    /// desenho — fica a Descrição da Assessoria Técnica.
-    /// </summary>
-    private void TirarParteTecnica()
-    {
-        var tecnica = Titulo1("Proposta Técnica");
-        var escopo = Titulo1("Escopo de Fornecimento");
-        if (tecnica is not null && escopo is not null)
-        {
-            OpenXmlElement de = NumeroDe(tecnica) ?? tecnica;
-            OpenXmlElement ate = NumeroDe(escopo) ?? escopo;
-            foreach (var e in Entre(de, ate)) e.Remove();
-            de.Remove();
-        }
-
-        var limite = Titulo2("Limite de bateria");
-        var descricao = Titulo2("Descrição - Assessoria Técnica");
-        if (limite is not null && descricao is not null)
-        {
-            foreach (var e in Entre(limite, descricao)) e.Remove();
-            limite.Remove();
-        }
-
-        var opcionais = Titulo2("Itens Opcionais");
-        var adicionais = Titulo1("Informações Adicionais");
-        if (opcionais is not null && adicionais is not null)
-        {
-            OpenXmlElement ate = NumeroDe(adicionais) ?? adicionais;
-            foreach (var e in Entre(opcionais, ate)) e.Remove();
-            opcionais.Remove();
-            // Informações Adicionais continua começando numa página nova
-            if (ate is Paragraph numero)
-            {
-                numero.ParagraphProperties ??= new ParagraphProperties();
-                numero.ParagraphProperties.PageBreakBefore = new PageBreakBefore();
-            }
-        }
-    }
+    private static bool EhTitulo2(Paragraph p) =>
+        (p.ParagraphProperties?.ParagraphStyleId?.Val?.Value ?? "").Contains("TTULO2", StringComparison.OrdinalIgnoreCase);
 
     // ================= 2 · Proposta Técnica de Serviços =================
 
@@ -1266,60 +1138,104 @@ internal sealed class PreenchimentoCompleto
     private readonly List<Run> _realcar = new();
 
     /// <summary>
-    /// A seção "Proposta Técnica de Serviços" (antes dos preços), no padrão da
-    /// proposta de serviços da equipe: ASSESSORIA TÉCNICA → Escopo de
-    /// Fornecimento, com o escopo do serviço escolhido no sistema, o que a
-    /// assessoria consiste, o escopo detalhado digitado e as NOTAS. O horário
-    /// das diárias sai em amarelo, para ser conferido no Word. Ela substitui a
-    /// antiga "Escopo de Fornecimento / Descrição - Assessoria Técnica" do fim.
+    /// A seção "Proposta Técnica de Serviços" do modelo: ASSESSORIA TÉCNICA →
+    /// Escopo de Fornecimento, NOTAS, atividades, entregáveis, recursos,
+    /// infraestrutura e equipe de apoio. O exemplo do modelo dá lugar ao desta
+    /// proposta (escopo escolhido, tópicos com tic, texto digitado); as Notas
+    /// Comerciais, os Exclusos e o Sistema de Gestão do modelo continuam.
     /// </summary>
     private void PropostaTecnicaDeServicos()
     {
-        TirarEscopoAntigo();
+        if (Titulo1("Proposta Técnica de Serviços") is { } secao)
+            Escrever(secao, T3("Proposta Técnica de Serviços", "Technical Proposal for Services", "Propuesta Técnica de Servicios"));
+        var assessoria = Titulo2("Assessoria Técnica");
+        if (assessoria is null) return;
+        Escrever(assessoria, T3("Assessoria Técnica", "Technical Assistance", "Asesoría Técnica"));
 
-        // os títulos da parte comercial já estão no idioma da proposta (Precos)
-        var titulo = Titulo1(T3("Proposta Comercial de Serviços", "Commercial Proposal for Services", "Oferta Comercial de Servicios"));
-        var subtitulo = Titulo2(T3("Preços", "Prices", "Precios"));
-        if (titulo is null || subtitulo is null) return;
-        var numero = NumeroDe(titulo);
-        OpenXmlElement inicio = numero ?? (OpenXmlElement)titulo;
+        var notas = _corpo.ChildElements.SkipWhile(e => e != assessoria).Skip(1).OfType<Paragraph>()
+            .FirstOrDefault(p => Texto(p).Trim().StartsWith("Notas Comerciais", StringComparison.Ordinal) || EhTitulo2(p));
+        if (notas is null) return;
+        // a quebra de página antes das Notas Comerciais fica
+        OpenXmlElement fim = notas.PreviousSibling() is Paragraph quebra && Texto(quebra).Trim().Length == 0 &&
+                             quebra.Descendants<Break>().Any(b => b.Type?.Value == BreakValues.Page) ? quebra : notas;
+        foreach (var e in Entre(assessoria, fim)) e.Remove();
 
-        var novos = new List<OpenXmlElement>();
-        if (numero is not null)
-        {
-            var n = (Paragraph)numero.CloneNode(true);
-            Escrever(n, "2");
-            novos.Add(n);
-            Escrever(numero, "3");
-        }
-        var t1 = (Paragraph)titulo.CloneNode(true);
-        Escrever(t1, T3("Proposta Técnica de Serviços", "Technical Proposal for Services", "Propuesta Técnica de Servicios"));
-        novos.Add(t1);
-        var t2 = (Paragraph)subtitulo.CloneNode(true);
-        Escrever(t2, T3("Assessoria Técnica", "Technical Assistance", "Asesoría Técnica"));
-        novos.Add(t2);
-        novos.AddRange(TextoDaPropostaTecnica());
-        // a Proposta Comercial começa numa página nova, como antes
-        novos.Add(new Paragraph(new Run(new Break { Type = BreakValues.Page })));
-
-        foreach (var e in novos) inicio.InsertBeforeSelf(e);
+        OpenXmlElement depois = assessoria;
+        foreach (var e in TextoDaPropostaTecnica()) { depois.InsertAfterSelf(e); depois = e; }
     }
 
-    /// <summary>A antiga seção "Escopo de Fornecimento" (Descrição - Assessoria Técnica) sai: o texto novo a substitui.</summary>
-    private void TirarEscopoAntigo()
+    /// <summary>
+    /// As Notas Comerciais da assessoria: as duas linhas de ISS do modelo
+    /// viram uma (e saem sem ISS / fora do Brasil); o "90 dias" e o "dia XX"
+    /// recebem o prazo e a data da proposta.
+    /// </summary>
+    private void NotasDoServico()
     {
-        var escopo = Titulo1("Escopo de Fornecimento");
-        var adicionais = Titulo1("Informações Adicionais");
-        if (escopo is null || adicionais is null) return;
-        OpenXmlElement de = NumeroDe(escopo) ?? escopo;
-        OpenXmlElement ate = NumeroDe(adicionais) ?? adicionais;
-        // a quebra de página que abria a seção também sai (Informações Adicionais já começa em página nova)
-        if (de.PreviousSibling() is Paragraph quebra && Texto(quebra).Trim().Length == 0
-            && quebra.Descendants<Break>().Any(b => b.Type?.Value == BreakValues.Page)
-            && quebra.ParagraphProperties?.SectionProperties is null)
-            quebra.Remove();
-        foreach (var e in Entre(de, ate)) e.Remove();
-        de.Remove();
+        var (_, _, aIss) = Servicos.AliquotasDoc(_a);
+        Achar("Imposto: ISS a ser incluído")?.Remove();
+        if (Achar("Imposto: ISS incluso") is { } issIncluso)
+        {
+            if (_semImpostos || DeFora || aIss <= 0.004) issIncluso.Remove();
+            else Escrever(issIncluso, T3(
+                "Imposto: ISS incluso “ISS recolhido no município do prestador conforme lei 3667/2003.”;",
+                "Tax: ISS included “ISS paid in the service provider's municipality according to law 3667/2003.”;",
+                "Impuesto: ISS incluido “ISS recaudado en el municipio del prestador según la ley 3667/2003.”;"));
+        }
+
+        var dias = (_p.PrazoEntregaDias ?? "").Trim();
+        if (Pricing.Num(dias) > 0 && Achar("Os serviços deverão ser executados no prazo máximo de") is { } prazo)
+        {
+            var n = Pricing.Moeda0(Pricing.Num(dias));
+            Escrever(prazo, T3(
+                $"Os serviços deverão ser executados no prazo máximo de {n} dias após o recebimento do Pedido de Compra.",
+                $"The services shall be performed within a maximum period of {n} days after receipt of the Purchase Order.",
+                $"Los servicios deberán ejecutarse en un plazo máximo de {n} días tras la recepción de la Orden de Compra."));
+        }
+
+        var adm = Pricing.Moeda0(Pricing.Num(_d.Params.TaxaAdmPct));
+        if (Achar("Outros recursos eventualmente necessários") is { } outros)
+            Escrever(outros, T3(
+                $"Outros recursos eventualmente necessários devem ser providenciados e custeados pelo CONTRATANTE. Caso contrário, as despesas serão acrescidas de taxa administrativa de {adm}% somadas ao valor dos serviços e cobradas via Nota de Débito usada para reembolso de despesas.",
+                $"Any other resources that may be required shall be provided and paid for by the CUSTOMER. Otherwise, the expenses will be subject to an administrative fee of {adm}%, added to the value of the services and charged via a Debit Note used for reimbursement of expenses.",
+                $"Otros recursos eventualmente necesarios deben ser proporcionados y costeados por el CONTRATANTE. En caso contrario, los gastos tendrán un recargo de tasa administrativa del {adm}%, sumados al valor de los servicios y cobrados mediante Nota de Débito utilizada para el reembolso de gastos."));
+
+        // o modelo numera "Informações Adicionais" como 3 (a Comercial também é 3)
+        if (Titulo1("Informações Adicionais") is { } adicionais &&
+            adicionais.PreviousSibling<Paragraph>() is { } numero && Texto(numero).Trim() is { Length: > 0 } n0 && n0.All(char.IsDigit))
+            Escrever(numero, "4");
+
+        if (Achar("custos vigentes no dia") is { } custos)
+            Escrever(custos, T3(
+                $"Os preços apresentados nesta proposta foram compostos de acordo com os custos vigentes no dia {Data()} e não preveem qualquer expectativa inflacionária. A HOWDEN reserva-se no direito de reavaliar e rediscutir com V.Sas. as condições comerciais deste fornecimento caso haja uma comprovada elevação nos custos dos insumos e mão-de-obra que comprometam o seu equilíbrio econômico-financeiro.",
+                $"The prices in this proposal were based on the costs in force on {Data()} and do not include any inflation expectation. HOWDEN reserves the right to reassess and renegotiate with you the commercial conditions of this supply should there be a proven increase in the cost of materials and labor that compromises its economic and financial balance.",
+                $"Los precios presentados en esta propuesta se compusieron de acuerdo con los costos vigentes el día {Data()} y no prevén ninguna expectativa inflacionaria. HOWDEN se reserva el derecho de reevaluar y renegociar con ustedes las condiciones comerciales de este suministro en caso de un aumento comprobado en los costos de insumos y mano de obra que comprometa su equilibrio económico-financiero."));
+    }
+
+    /// <summary>
+    /// "Exclusos do Fornecimento da Howden" (lista do modelo). Sai o que a
+    /// proposta já cobra: hospedagem, alimentação e transporte quando estão
+    /// nas despesas; trabalho noturno quando há diária de 2º turno/noite.
+    /// </summary>
+    private void Exclusos()
+    {
+        var titulo = Paragrafos().FirstOrDefault(p => Textos.Simples(Texto(p)).StartsWith("exclusos do fornecimento da howden"));
+        if (titulo is null) return;
+
+        var itens = _corpo.ChildElements.SkipWhile(e => e != titulo).Skip(1)
+            .TakeWhile(e => e is Paragraph p && Texto(p).Trim().Length > 0).OfType<Paragraph>().ToList();
+
+        var desp = _d.Base.Despesas.Where(d => d.Custo > 0.004).Select(d => Textos.Simples(d.Despesa)).ToList();
+        bool Tem(params string[] chaves) => desp.Any(n => chaves.Any(n.Contains));
+        var noturno = _a.MO.Any(l => Textos.Simples(l.Servico + " " + l.Obs) is var x &&
+                                     (x.Contains("noite") || x.Contains("noturn") || x.Contains("2o. turno")));
+
+        var sair = new List<string>();
+        if (Tem("hospedagem", "hotel")) sair.Add("hospedagem");
+        if (Tem("refei", "alimenta", "almoco", "jantar")) sair.Add("alimentacao");
+        if (Tem("passagem", "taxi", "carro", "locacao", "combust", "pedagio", "transporte")) sair.Add("transporte");
+        if (noturno) sair.Add("trabalho em periodo noturno");
+        foreach (var p in itens.Where(p => sair.Any(Textos.Simples(Texto(p)).StartsWith)))
+            p.Remove();
     }
 
     private Run Rt(string texto, bool negrito = false, bool italico = false, bool realce = false)
@@ -1369,7 +1285,8 @@ internal sealed class PreenchimentoCompleto
             ? T3("manutenção, supervisão de montagem, comissionamento e startup para equipamentos",
                  "maintenance, assembly supervision, commissioning and start-up of equipment",
                  "mantenimiento, supervisión de montaje, comisionamiento y puesta en marcha de equipos")
-            : _idioma == IdiomasDaProposta.Ingles ? escolhido.ToLowerInvariant() : char.ToLowerInvariant(escolhido[0]) + escolhido[1..];
+            : _idioma == IdiomasDaProposta.Ingles || escolhido == escolhido.ToUpperInvariant() ? escolhido.ToLowerInvariant()
+            : char.ToLowerInvariant(escolhido[0]) + escolhido[1..];
 
         yield return Pt(80, 0, 0, Rt(T3("Escopo de Fornecimento:", "Scope of Supply:", "Alcance del Suministro:"), negrito: true));
         yield return Pt(0, 60, 0,
@@ -1479,31 +1396,6 @@ internal sealed class PreenchimentoCompleto
     /// desenhos, FD, documentos do cliente, tolerâncias ISO 13348, Coanda,
     /// padrões, mancais) é de ventilador e sai.
     /// </summary>
-    private void InformacoesAdicionais()
-    {
-        var ltsa = Achar("LTSA - Long Term");
-        var comentarios = Titulo2("Comentários e Desvios");
-        if (ltsa is not null && comentarios is not null)
-        {
-            foreach (var e in Entre(ltsa, comentarios)) e.Remove();
-            ltsa.Remove();
-        }
-        var tolerancias = Titulo2("Tolerâncias De Performance");
-        if (tolerancias is not null)
-        {
-            foreach (var e in _corpo.ChildElements.SkipWhile(e => e != tolerancias).ToList())
-            {
-                if (e is SectionProperties) continue;
-                if (e is Paragraph p && p.ParagraphProperties?.SectionProperties is not null)
-                {
-                    foreach (var filho in p.ChildElements.Where(c => c is not ParagraphProperties).ToList()) filho.Remove();
-                    continue;
-                }
-                e.Remove();
-            }
-        }
-    }
-
     // ================= HCHL / HPU: os Términos y Condiciones no fim =================
 
     private void TermosNoFim()
@@ -1582,55 +1474,9 @@ internal sealed class PreenchimentoCompleto
 
     // ================= índice =================
 
-    /// <summary>Os títulos que saíram (também do índice).</summary>
-    private static readonly string[] TitulosQueSaem =
-    {
-        "Proposta Técnica", "Dados Técnicos", "Curva de Performance", "Curva de Torque", "Características Construtivas",
-        "Nível de Ruído", "Limite de bateria", "Condições de processo", "Itens inclusos", "Documentação Incluída",
-        "Itens Opcionais", "Exclusos do Fornecimento", "Desenho de linha de eixo", "Tolerâncias De Performance",
-        "Efeito Coanda", "Padrões e Códigos", "Mancais Monobloco", "Local de Entrega",
-        "Escopo de Fornecimento", "Descrição - Assessoria Técnica",
-    };
-
-    /// <summary>
-    /// O índice: as entradas do que saiu são tiradas, e o documento pede ao
-    /// Word para atualizar os campos ao abrir — as páginas mudaram.
-    /// </summary>
+    /// <summary>O documento pede ao Word para atualizar o índice ao abrir — as páginas mudaram.</summary>
     private void Indice()
     {
-        var toc = _corpo.Elements<SdtBlock>().FirstOrDefault(s => Texto(s).Contains("Proposta Comercial", StringComparison.Ordinal)
-                                                                   && Texto(s).Contains("Introdução", StringComparison.Ordinal));
-        if (toc?.SdtContentBlock is { } conteudo)
-        {
-            var entradas = conteudo.Elements<Paragraph>().ToList();
-            foreach (var p in entradas.Skip(1).Take(Math.Max(0, entradas.Count - 2)))
-            {
-                var t = Texto(p).Trim();
-                if (TitulosQueSaem.Any(tt => t.StartsWith(tt, StringComparison.Ordinal))) p.Remove();
-            }
-            // os títulos que mudaram de nome (o Word também refaz o índice ao abrir)
-            foreach (var texto in conteudo.Descendants<Text>())
-            {
-                if (texto.Text == "Proposta Comercial") texto.Text = "Proposta Comercial de Serviços";
-                else if (texto.Text == "Preço") texto.Text = "Preços";
-            }
-
-            // as entradas da Proposta Técnica de Serviços, antes da comercial (a numeração do índice é automática)
-            var comercial = conteudo.Elements<Paragraph>().FirstOrDefault(p => Texto(p).StartsWith("Proposta Comercial de Serviços", StringComparison.Ordinal));
-            var precos = conteudo.Elements<Paragraph>().FirstOrDefault(p => Texto(p).StartsWith("Preços", StringComparison.Ordinal));
-            if (comercial is not null && precos is not null)
-            {
-                Paragraph Entrada(Paragraph molde, string de, string para)
-                {
-                    var e = (Paragraph)molde.CloneNode(true);
-                    foreach (var t in e.Descendants<Text>().Where(t => t.Text == de)) t.Text = para;
-                    return e;
-                }
-                comercial.InsertBeforeSelf(Entrada(comercial, "Proposta Comercial de Serviços", "Proposta Técnica de Serviços"));
-                comercial.InsertBeforeSelf(Entrada(precos, "Preços", "Assessoria Técnica"));
-            }
-        }
-
         var settings = _doc.MainDocumentPart!.DocumentSettingsPart?.Settings;
         if (settings is not null)
         {
@@ -1825,9 +1671,6 @@ internal sealed class PreenchimentoCompleto
     private Paragraph? Achar(string trecho) => Paragrafos()
         .FirstOrDefault(p => Texto(p).Contains(trecho, StringComparison.Ordinal));
 
-    private Paragraph? Ultimo(string trecho) => Paragrafos()
-        .LastOrDefault(p => Texto(p).Contains(trecho, StringComparison.Ordinal));
-
     private static TableCell? Celula(Table tabela, string rotulo) => tabela.Descendants<TableCell>()
         .FirstOrDefault(c => Texto(c).Trim() == rotulo.Trim());
 
@@ -1902,9 +1745,4 @@ internal sealed class PreenchimentoCompleto
         return lista;
     }
 
-    private void ApagarEntre(OpenXmlElement de, OpenXmlElement ate)
-    {
-        foreach (var elemento in Entre(de, ate)) elemento.Remove();
-        ate.Remove();
-    }
 }

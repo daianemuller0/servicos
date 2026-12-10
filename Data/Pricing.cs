@@ -361,7 +361,8 @@ public static class Pricing
         double TotalMO, double TotalDespesas, double Total, Resultado Calculo,
         double Deslocamento = 0,
         double DescontoDia = 0,    // modo aberto: despesas do dia descontadas da diária
-        double TaxaAdmPct = 0);    // taxa adm usada na apresentação (p/ rótulos)
+        double TaxaAdmPct = 0,     // taxa adm usada na apresentação (p/ rótulos)
+        double DeslocamentoAdicional = 0); // táxi + passagem somados à diária adicional com deslocamento (0 = não sai)
 
     /// <summary>
     /// Distribui o preço de venda entre os itens (proporcional ao custo) e monta
@@ -456,13 +457,13 @@ public static class Pricing
             MO = mo, Despesas = desp, Complementares = Complementares(mo, desp),
             TotalMO = C(doc.TotalMO), TotalDespesas = C(doc.TotalDespesas),
             Total = C(doc.Total), Deslocamento = C(doc.Deslocamento),
-            DescontoDia = C(doc.DescontoDia),
+            DescontoDia = C(doc.DescontoDia), DeslocamentoAdicional = C(doc.DeslocamentoAdicional),
         };
     }
 
     public static Documento Apresentar(Documento doc, string modo, double taxaAdmPct,
         double diariaTravada = 0, double totalTravado = 0,
-        double taxaCambio = 0, double segurancaCambioPct = 0)
+        double taxaCambio = 0, double segurancaCambioPct = 0, bool adicionalComDeslocamento = false)
     {
         // Proposta internacional (custos em R$, venda em USD/EUR/CLP…): tudo
         // daqui pra frente acontece já na moeda da proposta — inclusive as
@@ -674,7 +675,9 @@ public static class Pricing
         }
 
         return new Documento(mo, desp, Complementares(mo, desp), totalMO, totalDesp,
-            totalGeral, doc.Calculo, deslocamento, descontoDia, taxaAdmPct);
+            totalGeral, doc.Calculo, deslocamento, descontoDia, taxaAdmPct,
+            // sempre o táxi + passagem a custo + taxa adm. (o mesmo do modo sem despesas)
+            adicionalComDeslocamento ? deslocFechado : 0);
     }
 
     /// <summary>
@@ -724,6 +727,11 @@ public static class Pricing
         lista.Add(new("DIARIA EXTRA SAB, DOM E FER", "", Math.Round(2 * d, 2)));
         lista.Add(new("HORA EXTRA SUP. 8h/DIA", "", Math.Round(1.5 * hora, 2)));
         lista.Add(new("HORA EXTRA SAB, DOM E FER", "", Math.Round(2 * hora, 2)));
+
+        // opcional: diária adicional com nova viagem (táxi + passagem aérea somados)
+        if (apresentado.DeslocamentoAdicional > 0.004)
+            lista.Insert(1, new("DIARIA ADICIONAL COM DESLOCAMENTO", "1o. TURNO — 8 HORAS + TAXI E PASSAGEM AEREA",
+                Math.Round(d + apresentado.DeslocamentoAdicional, 2)));
         return lista;
     }
 

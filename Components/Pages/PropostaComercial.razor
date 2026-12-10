@@ -355,6 +355,16 @@
     {
         <h2 style="margin-top:18px">DIÁRIAS ADICIONAIS</h2>
         <div class="doc-muted" style="font-size:11.5px; margin-bottom:4px">Valores para dias e horas além do contratado — não incluem despesas de deslocamento (táxi e passagem aérea): o técnico já está na planta</div>
+        <label class="no-print" style="display:inline-flex; align-items:center; gap:6px; font-size:12px; margin:2px 0 6px; cursor:pointer"
+               title="Soma o táxi e a passagem aérea da proposta (a custo + taxa adm.) a uma diária adicional — para o cliente que quiser uma diária a mais com nova viagem do técnico">
+            <input type="checkbox" checked="@(R.Params.DiariaAdicionalComDeslocamento == "Sim")"
+                   @onchange="@(e => R.Params.DiariaAdicionalComDeslocamento = e.Value is true ? "Sim" : "")" />
+            Incluir <b>diária adicional com deslocamento</b> (diária + táxi + passagem aérea)
+            @if (DocA.DeslocamentoAdicional <= 0 && R.Params.DiariaAdicionalComDeslocamento == "Sim")
+            {
+                <span style="color:#b00020">— a proposta não tem táxi nem passagem aérea lançados</span>
+            }
+        </label>
         <table class="doc-tbl">
             <thead>
                 <tr><th>SERVIÇOS</th><th>OBS</th><th class="right" style="width:170px">VALOR</th></tr>
@@ -628,7 +638,7 @@
     private Pricing.Documento DocA =>
         Pricing.Apresentar(Doc, P.ModoApresentacao, Pricing.Num(R.Params.TaxaAdmPct),
             Pricing.Num(R.Params.DiariaTravada), Pricing.Num(R.Params.TotalTravado),
-            CambioDaProposta, Pricing.Num(R.Params.SegurancaCambioPct));
+            CambioDaProposta, Pricing.Num(R.Params.SegurancaCambioPct), R.Params.DiariaAdicionalComDeslocamento == "Sim");
     private string Cifrao => Servicos.Simbolo(P.Moeda);
 
     private DateTime DataProposta
